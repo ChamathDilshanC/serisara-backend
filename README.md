@@ -20,6 +20,8 @@ uv run uvicorn app.main:app --reload
 
 The values in `.env.example` match these local services. Only the Google key and the Supabase service role key (`npx supabase status`) are left to fill in.
 
+Emails from the local Supabase, such as sign-in codes, are not sent; read them at <http://127.0.0.1:55324>.
+
 The seeded places are drafts with unverified positions, so the API hides them. To see something in a local app, publish them in your local database:
 
 ```bash
