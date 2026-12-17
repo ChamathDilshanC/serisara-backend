@@ -1,6 +1,6 @@
 # Performance and cost
 
-No measurement exists yet. Targets are goals, not results.
+Targets are goals. The measurements below come from one development machine, not from Vercel.
 
 ## Latency budgets (Proposed targets)
 
@@ -80,3 +80,62 @@ A details answer from the cache does not reach Google, so it does not end an aut
 Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
 
 Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.
+
+## Measurements
+
+**Verified** on 2026-12-17 with the [load test](TESTING_STRATEGY.md#load-test): Windows 11 laptop, one Uvicorn process, Supabase and Redis in Docker, 5,000 generated places, 20 virtual users for 75 seconds. Google is a stub that answers after 300 ms. Two runs each, no failed request in any of them.
+
+These numbers compare versions of the code on the same machine. They do **not** predict production: there is no network distance, cold start or second instance, and k6, the databases and the service share one laptop.
+
+| | Before, run 1 / 2 | After, run 1 / 2 |
+| --- | --- | --- |
+| Requests per second | 39.2 / 32.6 | 48.6 / 48.9 |
+| All requests, p50 | 148 / 226 ms | 90 / 100 ms |
+| All requests, p95 | 509 / 736 ms | 268 / 285 ms |
+
+The only change was adding `sniffio`. The HTTP library imports it on every call if it is installed. If not, Python searched the whole path each time, which a profile showed as about 40 percent of the CPU time.
+
+| Endpoint (after) | p50, run 1 / 2 | p95, run 1 / 2 |
+| --- | --- | --- |
+| `GET /v1/discover/nearby` | 118 / 123 ms | 313 / 339 ms |
+| `GET /v1/discover/along-route` | 80 / 102 ms | 194 / 231 ms |
+| `POST /v1/routes/compute`, mostly cached | 86 / 94 ms | 250 / 258 ms |
+| `GET /v1/places/autocomplete`, mostly cached | 67 / 77 ms | 198 / 215 ms |
+| `GET /v1/trips` | 68 / 81 ms | 183 / 190 ms |
+| `POST /v1/trips` | 145 / 159 ms | 304 / 324 ms |
+| `GET /v1/trips/{id}` | 81 / 91 ms | 221 / 212 ms |
+
+Without load, a single call to the local services took (p50): limiter check for a trip read 4 ms, for a route 14 ms (three counters one after the other), nearby query 10 ms, page of trips 11 ms.
+
+### Payload size
+
+Answers of 1 KB or more are compressed with gzip level 5.
+
+| Answer | Plain | gzip |
+| --- | --- | --- |
+| Nearby, 50 places | 22.3 KB | 3.1 KB |
+| Offline pack, 161 places without photos | 69.8 KB | 8.8 KB |
+
+The generated descriptions repeat, so real text will compress less.
+
+### Cold start
+
+Importing the application with production dependencies took a median of 1.7 and 1.8 seconds (two series of 15 fresh processes). Importing Sentry as well took 2.0 and 2.2 seconds, so it is loaded only if `SENTRY_DSN` is set. Almost all of the rest is FastAPI, Pydantic, PyJWT and asyncpg, which every request needs. Cold starts on Vercel are **not measured** yet.
+
+### Query review
+
+- No endpoint runs a query per row. The trip page counts stops in a subquery on an index; offline packs read photos and tips in one statement.
+- `EXPLAIN ANALYZE` on 5,000 places and 281 trips shows index use for nearby places (`places_location_idx`), region places (same index) and the trip page (`trips_user_updated_idx`).
+- Reading one trip takes three queries. Merging them would save two short round trips inside the region; it is not worth the complexity yet.
+
+## Counters in the logs
+
+**Implemented.** Each `request.completed` line contains the counters that are not zero. They need no shared state, so add them up over all instances.
+
+| Field | Meaning |
+| --- | --- |
+| `cache_hits`, `cache_misses` | Cache lookups. Hit ratio of a route: hits / (hits + misses). Redis outages count as misses |
+| `provider_calls`, `provider_ms` | Google requests including retries, and their total time |
+| `rate_limited` | 1 if a limit refused the request |
+
+`provider.call` and `rate_limit.rejected` give the details per call.

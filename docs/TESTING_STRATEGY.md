@@ -1,6 +1,6 @@
 # Testing strategy
 
-Unit, API, database and Redis tests are **Implemented**. Load tests are **Proposed**.
+All levels are **Implemented**. The load test is run by hand, not in CI.
 
 | Level | Scope | Dependencies |
 | --- | --- | --- |
@@ -21,3 +21,17 @@ No test calls a paid API. The manual script below sends three real, billed reque
 ```bash
 uv run python -m scripts.smoke_google
 ```
+
+## Load test
+
+Uses the real application with the local Supabase and Redis; Google is replaced by a stub with a fixed delay. Start both local services first and create `.env` from the example.
+
+```bash
+docker exec -i supabase_db_serisara psql -U postgres < tests/load/places.sql   # 5,000 places
+uv run python -m tests.load.server                                             # port 8010
+# In a second terminal, with PUBLISHABLE_KEY from `npx supabase status -o env`:
+docker run --rm -i -e SUPABASE_PUBLISHABLE_KEY=<key> grafana/k6:1.5.0 run - < tests/load/api.js
+npx supabase db reset                                                          # remove the data
+```
+
+It ramps to 20 virtual users with a mix of discovery, routing, search and trips, and fails if more than 1 percent of the requests fail or a p95 exceeds 3 seconds. The container reaches the host through Docker Desktop. On Linux use `--network host` with `-e API_URL=http://127.0.0.1:8010 -e SUPABASE_URL=http://127.0.0.1:55321`. Results are in [PERFORMANCE.md](PERFORMANCE.md#measurements).

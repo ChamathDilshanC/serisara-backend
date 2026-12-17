@@ -53,7 +53,7 @@ app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
 scripts/           OpenAPI export, manual Google smoke test
 supabase/          Migrations, seed and local configuration
-tests/             Unit, API, database and Redis tests
+tests/             Unit, API, database, Redis and load tests
 compose.yaml       Local Redis
 ```
 
