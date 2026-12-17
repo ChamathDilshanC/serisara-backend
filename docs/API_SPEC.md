@@ -28,7 +28,7 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | POST | `/v1/me/deletion-code` | User | Email a code to delete my account | Implemented |
 | DELETE | `/v1/me` | User | Delete my account | Implemented |
 
-The web page [`/account/delete`](#web-page-accountdelete) is HTML for people and not part of the contract.
+The web pages [`/account/delete`](#web-page-accountdelete), [`/legal/terms` and `/legal/privacy`](#web-pages-legalterms-and-legalprivacy) are HTML for people and not part of the contract.
 
 ## Conventions
 
@@ -435,3 +435,7 @@ Answers 204 when everything is gone. Then discard the session and everything sto
 For people who no longer have the app. `GET /account/delete` shows a form in English, Sinhala or Tamil (`?lang=en`, `si` or `ta`; otherwise the browser's language). It asks for the email address, then for the code and a confirmation. It needs no script and no cookie.
 
 The answers are the same whether or not the address has an account. Limits per hour: three codes and five tries per email address, and ten of each per IP address.
+
+### Web pages `/legal/terms` and `/legal/privacy`
+
+Terms of use and privacy policy, with the same choice of language. They need no script, no cookie and no database, and may be cached for five minutes. The texts are in [legal/](../legal/README.md). **They are drafts:** each page says so until the owner marks its language as reviewed.
