@@ -31,13 +31,14 @@ Targets are goals. The measurements below come from one development machine, not
 
 | Group | Signed in | Anonymous (per address) | When Redis is down |
 | --- | --- | --- | --- |
-| Routes | 30 per minute and 300 per day | Sign-in required | Refuse with 503 |
-| Autocomplete | 120 per minute | Sign-in required | Allow |
-| Place details | 60 per minute | Sign-in required | Allow |
+| Routes | 30 per minute and 30 per day | Sign-in required | Refuse with 503 |
+| Autocomplete | 120 per minute and 150 per day | Sign-in required | Allow |
+| Place details | 60 per minute and 30 per day | Sign-in required | Allow |
 | Discover | 120 per minute | 60 per minute | Allow |
 | Writes (trips, reviews) | 60 per minute | Sign-in required | Allow |
 | Everything except health | 2,000 per minute in total | Included | As its group |
 
+- The daily values are **Proposed** for the free version 1. How they were chosen is in [staying within the free usage](#staying-within-googles-free-usage).
 - Minute limits are sliding windows. The daily and global limits are fixed windows; the day is a UTC day.
 - The caller's own limits are checked before the global one, so one blocked caller cannot use up the shared budget.
 - The original design also listed anonymous limits for autocomplete and place details, but its endpoint table requires sign-in there. Sign-in wins, because these calls cost money.
@@ -63,21 +64,47 @@ Targets are goals. The measurements below come from one development machine, not
 | `routes.compute_routes.pro` | Live traffic or stop optimisation |
 | `routes.compute_routes.enterprise` | `TWO_WHEELER` |
 | `routes.compute_route_matrix.*` | Same tiers; units are origin-destination pairs |
-| `places.autocomplete` | Every autocomplete request. Google bills less if the session ends with a details request |
-| `places.details.pro` | Every details request |
+| `places.autocomplete` | Every autocomplete request. Google charges only those of searches that do not end in a details request |
+| `places.details.enterprise_atmosphere` | A details request with a session token. Google then charges nothing for the suggestions of that session, but bills this request in its highest tier, whatever the fields |
+| `places.details.pro` | A details request without a session token |
 | `places.details.essentials` | Looking up an expired position of a saved stop, position only |
 
 The names are this service's own. The tiers follow Google's documentation as read on 2026-12-17; check them against the first invoice.
 
 Without a cache, cost follows usage directly. What limits it, in order of effect:
 
-1. **Rate limits** per user, per day and in total. Review `RATE_LIMIT_ROUTES_PER_DAY` before launch: it is the most one account can spend.
+1. **Rate limits** per user, per day and in total. The daily ones are the most one account can spend.
 2. **Debounce** of about 300 ms in the app, so that typing a word is a few requests and not one per letter.
-3. **Session tokens:** an autocomplete session that ends with a details request is billed as one session.
+3. **Session tokens:** the suggestions of a search that ends in a details request are free. The details request then costs more; see below.
 4. **Field masks**, so that a request stays in the cheapest tier that answers it.
-5. **Google's own quotas**, as the last barrier.
+5. **Google's own daily quotas**, as the last barrier.
 
 Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
+
+### Staying within Google's free usage
+
+Version 1 is free and has no income, so the goal is a bill of zero while there are few users. The values are **Proposed**. Prices and free amounts are from Google's [price list](https://developers.google.com/maps/billing-and-pricing/pricing) and [session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing), read on 2026-12-17. Google grants the free amount per billing account and month; divided by 31 it gives a safe amount per day.
+
+| Call | Free per month | Free per day, all users | Price per 1,000 after that |
+| --- | --- | --- | --- |
+| Route with live traffic or optimised order | 5,000 | 161 | $10 |
+| Route without traffic | 10,000 | 322 | $5 |
+| Route by motorbike | 1,000 | 32 | $15 |
+| Autocomplete, search abandoned | 10,000 requests | 322 | $2.83 |
+| Autocomplete, search ends in details | No limit | No limit | $0 |
+| Details at the end of a search | 1,000 | 32 | $25 |
+| Details without a search | 5,000 | 161 | $17 |
+| Map in the app | No limit | No limit | $0 |
+
+| Limit per user and day | Value | Reason |
+| --- | --- | --- |
+| `RATE_LIMIT_ROUTES_PER_DAY` | 30 | Enough to plan two or three trips with changes. Five people at the limit still fit into the free amount. The earlier value, 300, let one account use up a month in 17 days |
+| `RATE_LIMIT_AUTOCOMPLETE_PER_DAY` | 150 | About 25 searches with six requests each |
+| `RATE_LIMIT_PLACE_DETAILS_PER_DAY` | 30 | One per opened search result |
+
+- With three routes and one opened search result per person and day, routes are free for about 50 active users a day, and search for about 30.
+- Limits per user stop one account, not many accounts together. Only Google's quotas per day do that. The values to set are in [deployment](DEPLOYMENT.md#setup-by-hand).
+- **Open Question:** whether the details request should drop the session token. Then each suggestion request is billed, but the details request falls into the tier with 5,000 free calls. With six requests per search, that is about 50 free searches a day instead of 32. Decide with real numbers from `api_usage`.
 
 Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.
 

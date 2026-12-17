@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Changed
 
+- Daily limits per user for billed Google calls: 30 routes instead of 300, and new ones for autocomplete (150) and place details (30). They are proposed values for the free version 1 and can be set with `RATE_LIMIT_*_PER_DAY`.
 - Sign-in emails of the local Supabase carry a 6-digit code instead of a link, and the app's address `serisara://auth` is an allowed redirect.
 - Stops of a trip: `label` is optional for stops with a place, `lat` and `lng` can be null, and `place_name` and `coords_source` are new.
 - Autocomplete sends the query to Google as typed, apart from extra spaces.
@@ -16,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Fixed
 
+- `api_usage` records a details request that ends a search as `places.details.enterprise_atmosphere`, the tier in which Google bills it.
 - Positions that came from Google are deleted after 29 days and looked up again when a trip is routed.
 
 ### Added

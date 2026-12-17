@@ -27,6 +27,8 @@ def settings(settings):
         update={
             "rate_limit_routes_per_minute": 2,
             "rate_limit_routes_per_day": 3,
+            "rate_limit_autocomplete_per_day": 3,
+            "rate_limit_place_details_per_day": 3,
             "rate_limit_discover_per_minute": 3,
             "rate_limit_discover_anonymous_per_minute": 1,
             "rate_limit_global_per_minute": 5,
@@ -45,7 +47,7 @@ def clock(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def limited(app):
-    for group in (Group.ROUTES, Group.DISCOVER, Group.DEFAULT):
+    for group in set(Group) - {Group.WRITES}:
 
         @app.get(f"/limited/{group}", dependencies=[Depends(rate_limit(group))])
         async def endpoint() -> str:
@@ -84,17 +86,19 @@ async def test_exceeding_the_minute_limit_gets_429(client, user):
     assert (await client.get("/limited/routes", headers=user())).status_code == 200
 
 
-async def test_limit_resets_but_the_daily_cap_remains(client, user, clock):
+@pytest.mark.parametrize("group", [Group.ROUTES, Group.AUTOCOMPLETE, Group.PLACE_DETAILS])
+async def test_limit_resets_but_the_daily_cap_remains(client, user, clock, group):
     me = user()
     for _ in range(2):
-        await client.get("/limited/routes", headers=me)
+        await client.get(f"/limited/{group}", headers=me)
     clock["now"] += 120
-    third = await client.get("/limited/routes", headers=me)
+    third = await client.get(f"/limited/{group}", headers=me)
     assert (third.status_code, third.headers["RateLimit-Remaining"]) == (200, "0")
     clock["now"] += 120
-    fourth = await client.get("/limited/routes", headers=me)
+    fourth = await client.get(f"/limited/{group}", headers=me)
     assert fourth.status_code == 429
     assert int(fourth.headers["Retry-After"]) > 3600
+    assert (await client.get(f"/limited/{group}", headers=user())).status_code == 200
 
 
 async def test_anonymous_callers_are_limited_by_address_and_lower(client, user):

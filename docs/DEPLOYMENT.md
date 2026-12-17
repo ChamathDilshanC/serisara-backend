@@ -32,7 +32,18 @@ These steps need your accounts. Do them once per environment, staging first.
    - Add `serisara://auth` to the redirect URLs.
    - For Google: create an OAuth client of the type "Web application" in Google Cloud with the callback address that Supabase shows, then enter its ID and secret in the Google provider.
 3. **Upstash:** create a regional Redis database in Singapore.
-4. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set a daily quota per API and budget alerts **before** the key is used.
+4. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set daily quotas and budget alerts **before** the key is used.
+
+   These quotas per day are the hard limit that keeps the bill near zero (**Proposed**, from [the free amounts](PERFORMANCE.md#staying-within-googles-free-usage)). Google resets them at midnight Pacific time.
+
+   | Quota | Value |
+   | --- | --- |
+   | Routes API, compute routes requests | 160 |
+   | Routes API, route matrix elements | 100. The app does not use the matrix yet |
+   | Places API (New), autocomplete requests | 320 |
+   | Places API (New), place details requests | 32 |
+
+   With these values the worst month costs about $60, if every route were by motorbike, the only type with a smaller free amount. Raise a value when real users reach it and the cost is acceptable. Once a quota is used up, the API answers 503 `quota_exhausted` and the app says that the limit of the day is reached. Set budget alerts at 50, 80 and 100 percent of a small amount, such as $10.
 5. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.
 6. **Sentry** (optional): create a project, set `SENTRY_DSN`, and create alerts. Provider quota problems are logged as `provider.quota_exhausted`, not reported to Sentry; use Google's own quota alerts for them.
 7. Check `/v1/health/ready`, sign in with a test user and compute one route.

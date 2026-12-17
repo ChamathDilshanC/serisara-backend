@@ -66,23 +66,28 @@ class RateLimiter:
         def per_minute(name: str, limit: int) -> Ratelimit:
             return Ratelimit(guard.client, SlidingWindow(limit, _MINUTE_S), prefix=f"rl:{name}")
 
+        def per_day(name: str, limit: int) -> Ratelimit:
+            return Ratelimit(guard.client, FixedWindow(limit, _DAY_S), prefix=f"rl:{name}-day")
+
         self._policies = {
             Group.ROUTES: Policy(
                 signed_in=(
                     per_minute("routes", settings.rate_limit_routes_per_minute),
-                    Ratelimit(
-                        guard.client,
-                        FixedWindow(settings.rate_limit_routes_per_day, _DAY_S),
-                        prefix="rl:routes-day",
-                    ),
+                    per_day("routes", settings.rate_limit_routes_per_day),
                 ),
                 fail_closed=True,
             ),
             Group.AUTOCOMPLETE: Policy(
-                (per_minute("autocomplete", settings.rate_limit_autocomplete_per_minute),)
+                (
+                    per_minute("autocomplete", settings.rate_limit_autocomplete_per_minute),
+                    per_day("autocomplete", settings.rate_limit_autocomplete_per_day),
+                )
             ),
             Group.PLACE_DETAILS: Policy(
-                (per_minute("place-details", settings.rate_limit_place_details_per_minute),)
+                (
+                    per_minute("place-details", settings.rate_limit_place_details_per_minute),
+                    per_day("place-details", settings.rate_limit_place_details_per_day),
+                )
             ),
             Group.DISCOVER: Policy(
                 (per_minute("discover", settings.rate_limit_discover_per_minute),),

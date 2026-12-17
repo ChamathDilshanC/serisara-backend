@@ -35,7 +35,8 @@ _SUGGESTION_FIELDS = ",".join(
     )
 )
 # displayName and googleMapsUri are billed as Pro. Ratings, opening hours and phone numbers
-# would raise every call to Enterprise.
+# would raise every call to Enterprise. With a session token, Google bills the suggestions at
+# no charge and this call as Enterprise + Atmosphere, whatever the fields.
 _DETAIL_FIELDS = "id,displayName.text,formattedAddress,location,types,googleMapsUri"
 
 
@@ -168,7 +169,8 @@ class PlacesService:
         if session_token:
             params["sessionToken"] = session_token
         payload = await self._fetch(google_place_id, _DETAIL_FIELDS, params)
-        usage.record("places.details.pro")
+        tier = "enterprise_atmosphere" if session_token else "pro"
+        usage.record(f"places.details.{tier}")
         place = _parse("place_details", payload, _Place)
         return PlaceDetails(
             google_place_id=place.id,
