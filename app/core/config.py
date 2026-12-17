@@ -48,9 +48,11 @@ class Settings(BaseSettings):
     redis_timeout_s: float = Field(default=1.0, gt=0)
 
     rate_limit_routes_per_minute: int = Field(default=30, gt=0)
-    rate_limit_routes_per_day: int = Field(default=300, gt=0)
+    rate_limit_routes_per_day: int = Field(default=30, gt=0)
     rate_limit_autocomplete_per_minute: int = Field(default=120, gt=0)
+    rate_limit_autocomplete_per_day: int = Field(default=150, gt=0)
     rate_limit_place_details_per_minute: int = Field(default=60, gt=0)
+    rate_limit_place_details_per_day: int = Field(default=30, gt=0)
     rate_limit_discover_per_minute: int = Field(default=120, gt=0)
     rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)

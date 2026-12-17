@@ -146,9 +146,11 @@ async def test_details(get, place_api, billed):
     # These fields would raise the price of every call.
     assert not any(field in mask for field in ("rating", "OpeningHours", "Phone", "*"))
     assert response.headers["Cache-Control"] == "no-store"
-    assert billed == [("places.details.pro", 1)]
+    # A search that ends here is billed in the highest tier, whatever the fields.
+    assert billed == [("places.details.enterprise_atmosphere", 1)]
     await get(PLACE_ID, language="ta")
-    assert place_api.call_count == len(billed) == 2
+    assert billed[1:] == [("places.details.pro", 1)]
+    assert place_api.call_count == 2
 
 
 @pytest.mark.parametrize("status", [400, 404])
