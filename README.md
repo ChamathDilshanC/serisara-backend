@@ -28,6 +28,8 @@ The seeded places are drafts with unverified positions, so the API hides them. T
 docker exec supabase_db_serisara psql -U postgres -c "update public.places set status = 'published'; update public.offline_regions set status = 'published'"
 ```
 
+To use the app on a real phone, follow [testing with a phone](docs/PHONE_TESTING.md).
+
 Open <http://localhost:8000/docs>. The service refuses to start if a required variable is missing. It starts without a database or Redis, and `/v1/health/ready` then reports what is unavailable.
 
 ## Configuration
@@ -76,6 +78,7 @@ compose.yaml       Local Redis
 | [Security](docs/SECURITY.md) | Authentication, keys, data handling, threats |
 | [Performance](docs/PERFORMANCE.md) | Limits, cost, caching, measurements |
 | [Deployment](docs/DEPLOYMENT.md) | Environments, release, rollback |
+| [Testing with a phone](docs/PHONE_TESTING.md) | Reaching this backend from a phone in the same Wi-Fi |
 | [Testing strategy](docs/TESTING_STRATEGY.md) | What is tested and how |
 | [Coding standards](docs/CODING_STANDARDS.md) | Conventions |
 | [Quality gates](docs/QUALITY_GATES.md) | Commands and thresholds |
