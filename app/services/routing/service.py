@@ -36,9 +36,9 @@ from app.services.routing.base import (
     RouteQuery,
     RoutingProvider,
     TrafficLevel,
-    UsageSink,
 )
 from app.services.routing.ranking import rank_routes
+from app.services.usage import UsageRecorder
 
 _TRAFFIC_MODES = frozenset({TravelMode.DRIVE, TravelMode.TWO_WHEELER})
 _TRAFFIC_BUCKET_S = 300
@@ -76,7 +76,7 @@ class RoutingService:
         self._settings = settings
 
     async def compute(
-        self, request: ComputeRoutesRequest, usage: UsageSink
+        self, request: ComputeRoutesRequest, usage: UsageRecorder
     ) -> ComputeRoutesResponse:
         """Return ranked routes, from the cache if an equal request was made recently.
 
@@ -112,7 +112,7 @@ class RoutingService:
             computed_at=stored.computed_at,
         )
 
-    async def matrix(self, request: MatrixRequest, usage: UsageSink) -> MatrixResponse:
+    async def matrix(self, request: MatrixRequest, usage: UsageRecorder) -> MatrixResponse:
         """Return travel times for every origin and destination.
 
         Raises:

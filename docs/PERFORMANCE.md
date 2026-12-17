@@ -13,18 +13,18 @@ No measurement exists yet. Targets are goals, not results.
 
 ## Cache
 
-The cache module, key rules and lifetimes are **Implemented**. The route caches are in use; the other rows become active with their endpoints, see the [API specification](API_SPEC.md).
+The cache module, key rules and lifetimes are **Implemented**. All rows are in use.
 
 | What | Key is built from | Lifetime | Setting |
 | --- | --- | --- | --- |
 | Routes with traffic | Rounded coordinates, order, options, 5-minute departure bucket | 5 min | `CACHE_TTL_ROUTES_TRAFFIC_S` |
 | Routes without traffic | Same, without the bucket | 24 h | `CACHE_TTL_ROUTES_STATIC_S` |
-| Autocomplete | Query, rounded location, language | 1 h | `CACHE_TTL_AUTOCOMPLETE_S` |
+| Autocomplete | Query without case and extra spaces, location rounded to 2 decimals (1 km), language | 1 h | `CACHE_TTL_AUTOCOMPLETE_S` |
 | Place details | Place ID, field mask, language | 24 h | `CACHE_TTL_PLACE_DETAILS_S` |
 | Nearby places | Rounded point, radius, category | 10 min | `CACHE_TTL_NEARBY_S` |
 
 - A lifetime of 0 turns that cache off.
-- Coordinates are rounded to 4 decimals, about 11 m. Keys are hashed, so locations and search text are not readable in them.
+- Unless stated otherwise, coordinates are rounded to 4 decimals, about 11 m. Keys are hashed, so locations and search text are not readable in them.
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
 - Labels and arrival times are calculated after the cache, so they are always current. "No route" is cached as well, failures are not.
 - The matrix uses the two route lifetimes.
@@ -68,9 +68,13 @@ The cache module, key rules and lifetimes are **Implemented**. The route caches 
 | `routes.compute_routes.pro` | Live traffic or stop optimisation |
 | `routes.compute_routes.enterprise` | `TWO_WHEELER` |
 | `routes.compute_route_matrix.*` | Same tiers; units are origin-destination pairs |
+| `places.autocomplete` | Every autocomplete request. Google bills less if the session ends with a details request |
+| `places.details.pro` | Every details request |
 
 The names are this service's own. The tiers follow Google's documentation as read on 2026-12-17; check them against the first invoice.
 
-**Proposed:** autocomplete session tokens. Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
+A details answer from the cache does not reach Google, so it does not end an autocomplete session; Google then bills that session per request. Which is cheaper depends on how often places repeat. Compare both on the first invoice, and set `CACHE_TTL_PLACE_DETAILS_S=0` if sessions are cheaper.
+
+Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
 
 Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.

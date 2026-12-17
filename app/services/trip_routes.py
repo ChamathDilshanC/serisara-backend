@@ -21,9 +21,9 @@ from app.db.queries import trips as queries
 from app.schemas.common import Language
 from app.schemas.routes import ComputeRoutesRequest, ComputeRoutesResponse, Leg
 from app.schemas.trips import TripOptions
-from app.services.routing.base import UsageSink
 from app.services.routing.service import RoutingService, utc_now
 from app.services.trips import ensure_trip_owner
+from app.services.usage import UsageRecorder
 
 _LEGS = TypeAdapter(list[Leg])
 
@@ -33,7 +33,7 @@ async def compute_trip_route(
     routing: RoutingService,
     trip_id: uuid.UUID,
     user: User,
-    usage: UsageSink,
+    usage: UsageRecorder,
     *,
     language: Language,
 ) -> ComputeRoutesResponse:

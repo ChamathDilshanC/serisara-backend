@@ -15,5 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Supabase access token verification with cached public keys, required and optional sign-in, and trip ownership checks.
 - Rate limits per user, address and in total, with `RateLimit-*` headers; a shared response cache with configurable lifetimes; usage logging for billable calls.
 - Route computation through the Google Routes API: `POST /v1/routes/compute` with ranked alternatives, traffic delays and arrival times, `POST /v1/routes/matrix`, and `POST /v1/trips/{id}/route`, which saves the result. Another provider can be added behind the same interface.
+- Place autocomplete and details through the Google Places API (New), discovery of curated places near a point or along a route, and reviews.
+- A manual smoke script for real Google requests.
 - Local Redis with an Upstash-compatible proxy (`compose.yaml`).
 - Database tests for constraints, access rules and geographic functions, run in CI on a fresh database.

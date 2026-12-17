@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from app.schemas.common import Coordinate
 from app.schemas.routes import Avoid, MatrixElement, Step, TrafficSegment, TravelMode
+from app.services.usage import UsageRecorder
 
 
 class TrafficLevel(StrEnum):
@@ -27,13 +28,6 @@ class TrafficLevel(StrEnum):
     NONE = "none"
     AWARE = "aware"
     OPTIMAL = "optimal"
-
-
-class UsageSink(Protocol):
-    """Receives billable calls."""
-
-    def record(self, sku: str, units: int = 1) -> None:
-        """Note one billable call."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,8 +90,8 @@ class RoutingProvider(Protocol):
     def name(self) -> str:
         """Stable identifier stored with saved routes."""
 
-    async def compute_routes(self, query: RouteQuery, usage: UsageSink) -> list[ProviderRoute]:
+    async def compute_routes(self, query: RouteQuery, usage: UsageRecorder) -> list[ProviderRoute]:
         """Return routes in the provider's order, or an empty list if there is none."""
 
-    async def compute_matrix(self, query: MatrixQuery, usage: UsageSink) -> list[MatrixElement]:
+    async def compute_matrix(self, query: MatrixQuery, usage: UsageRecorder) -> list[MatrixElement]:
         """Return one element per pair, in any order."""

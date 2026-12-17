@@ -10,11 +10,11 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | GET | `/v1/health/ready` | None | Database and Redis readiness | Implemented |
 | POST | `/v1/routes/compute` | User | Ranked routes with traffic and ETAs | Implemented |
 | POST | `/v1/routes/matrix` | User | Travel times between points | Implemented |
-| GET | `/v1/places/autocomplete` | User | Suggestions for a typed query | Proposed |
-| GET | `/v1/places/{google_place_id}` | User | Place details | Proposed |
-| POST | `/v1/places/{id}/reviews` | User | Review a curated place | Proposed |
-| GET | `/v1/discover/nearby` | Optional | Published places near a point | Proposed |
-| GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Proposed |
+| GET | `/v1/places/autocomplete` | User | Suggestions for a typed query | Implemented |
+| GET | `/v1/places/{google_place_id}` | User | Place details | Implemented |
+| POST | `/v1/places/{id}/reviews` | User | Review a curated place | Implemented |
+| GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
+| GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
 | GET | `/v1/trips` | User | My trips, paginated | Proposed |
 | POST | `/v1/trips` | User | Create a trip with stops | Proposed |
 | GET | `/v1/trips/{id}` | Owner | Read a trip with its stops and last route | Proposed |
@@ -62,12 +62,15 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 404 | `not_found` | Unknown path, or the resource does not exist |
 | 405 | `method_not_allowed` | Wrong method for the path |
 | 404 | `route_not_found` | No route connects the points |
+| 404 | `place_not_found` | Place missing or not published |
 | 409 | `conflict` | Conflicts with the current state |
+| 409 | `already_reviewed` | One review per user and place |
 | 409 | `trip_not_routable` | Fewer than two stops, or stops this service cannot route |
 | 413 | `payload_too_large` | Body above 100 KB |
 | 422 | `validation_error` | Input breaks the schema or a rule |
 | 422 | `departure_in_past` | Departure is more than 5 minutes ago |
 | 422 | `matrix_too_large` | Too many origin-destination pairs |
+| 422 | `invalid_polyline` | The route line cannot be decoded |
 | 429 | `rate_limited` | Limit reached; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
@@ -198,6 +201,59 @@ Takes 1 to 10 `origins` and `destinations`, plus `travel_mode`, `departure_time`
 ```
 
 If `reachable` is false, the three values are null.
+
+## Places
+
+Place data comes from Google and needs Google attribution where the app shows it without a Google map.
+
+### `GET /v1/places/autocomplete`
+
+| Parameter | Rule |
+| --- | --- |
+| `q` | Required, 2 to 100 characters |
+| `lat`, `lng` | Optional, only together. Prefers places within 50 km |
+| `session_token` | Optional, up to 36 characters of `A-Z a-z 0-9 _ -` |
+| `language` | `en` (default), `si` or `ta` |
+
+```json
+{"suggestions": [{"google_place_id": "ChIJ...", "main_text": "Ella Rock", "secondary_text": "Ella, Sri Lanka", "types": ["tourist_attraction"]}]}
+```
+
+At most five suggestions, only in Sri Lanka. Create a UUID when the user starts typing, send it as `session_token` with every request of that search and with the details request that ends it, then discard it. Wait for a pause of about 300 ms between keystrokes.
+
+### `GET /v1/places/{google_place_id}`
+
+Takes `session_token` and `language` as above.
+
+```json
+{"google_place_id": "ChIJ...", "name": "Ella Rock", "address": "Ella, Sri Lanka", "lat": 6.857, "lng": 81.047, "types": ["tourist_attraction"], "maps_url": "https://maps.google.com/?cid=1"}
+```
+
+`google_place_id` can differ from the requested one if the place moved; store the returned value. `address` and `maps_url` can be null. Ratings, opening hours and photos are not included because they cost more per request.
+
+### `POST /v1/places/{id}/reviews`
+
+Here `{id}` is the UUID of a curated place. Body: `rating` from 1 to 5 and an optional `body` of up to 2,000 characters. It answers 201 with `id`, `place_id`, `rating`, `body` and `created_at`.
+
+## Discovery
+
+Curated places only, at most 50 per response. Works without sign-in, with lower limits.
+
+### `GET /v1/discover/nearby`
+
+Needs `lat` and `lng`. Optional: `radius_m` from 100 to 50,000 (default 10,000) and `category`, a slug such as `waterfall`. An unknown category gives an empty list.
+
+```json
+{"places": [{"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 80.5, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820}]}
+```
+
+Nearest first. `distance_m` is a straight line.
+
+### `GET /v1/discover/along-route`
+
+Needs `polyline`, the URL-encoded line of a route (precision 5, at most 8,000 characters). Simplify longer lines first. Optional: `buffer_m` from 100 to 20,000 (default 2,000).
+
+Returns hidden gems in the order the route passes them, with the fields above plus `route_fraction` from 0 (start) to 1 (end). If more than 50 match, the closest 50 are returned.
 
 ## Trips
 

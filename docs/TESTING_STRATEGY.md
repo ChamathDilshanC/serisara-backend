@@ -16,4 +16,8 @@ Database tests act as the owner, another user, an anonymous caller and an admin 
 
 Redis tests run the real limiter scripts against Redis behind an Upstash-compatible proxy. The scripts start with a flag only Upstash accepts, so the local client removes that line (`UPSTASH_EMULATOR`). They need `TEST_UPSTASH_URL`. Behaviour on hosted Upstash itself is **not verified** yet.
 
-No test calls a paid API. An optional smoke test against Google runs only when started by hand with a local key.
+No test calls a paid API. The manual script below sends three real, billed requests to Google. It does nothing unless `GOOGLE_MAPS_SERVER_KEY` is set in the shell, CI never runs it, and it has **not been run** against Google yet.
+
+```bash
+uv run python -m scripts.smoke_google
+```

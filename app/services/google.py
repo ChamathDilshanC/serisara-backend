@@ -32,10 +32,11 @@ _MAX_ATTEMPTS = 2
 class GoogleRejectedError(ProviderError):
     """Google refused the request with a 4xx status, so a retry cannot help."""
 
-    def __init__(self, http_status: int) -> None:
-        """Keep the status for callers that can interpret it."""
+    def __init__(self, http_status: int, reason: str | None) -> None:
+        """Keep the status and Google's reason code for callers that can interpret them."""
         super().__init__("The map provider refused the request.")
         self.http_status = http_status
+        self.reason = reason
 
 
 class GoogleClient:
@@ -111,8 +112,30 @@ class GoogleClient:
             logger.error("provider.quota_exhausted", provider="google", operation=operation)
             raise ProviderQuotaError("The map provider's quota is used up. Try again later.")
         if not response.is_success:
-            raise GoogleRejectedError(response.status_code)
+            reason = _error_reason(response)
+            # Not an error for every caller: an outdated place ID is refused as well.
+            logger.warning(
+                "provider.rejected",
+                provider="google",
+                operation=operation,
+                status=response.status_code,
+                reason=reason,
+            )
+            raise GoogleRejectedError(response.status_code, reason)
         try:
             return response.json()
         except ValueError as error:
             raise ProviderError("The map provider sent an unreadable answer.") from error
+
+
+def _error_reason(response: httpx.Response) -> str | None:
+    """Return the machine-readable reason, for example API_KEY_INVALID.
+
+    Google's message is left out on purpose: it can contain the key or request values.
+    """
+    try:
+        error = response.json()["error"]
+        reasons = [item["reason"] for item in error.get("details", []) if "reason" in item]
+        return str(reasons[0] if reasons else error["status"])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None

@@ -51,7 +51,7 @@ app/core/          Configuration, logging, errors, middleware, Redis client
 app/db/            Connection pool and SQL
 app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
-scripts/           OpenAPI export
+scripts/           OpenAPI export, manual Google smoke test
 supabase/          Migrations, seed and local configuration
 tests/             Unit, API, database and Redis tests
 compose.yaml       Local Redis

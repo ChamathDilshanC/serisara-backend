@@ -20,3 +20,18 @@ None of this has been exercised on Vercel yet.
 ## Hosting notes
 
 Vercel runs the Python runtime with Fluid compute in `sin1`. Create Supabase and Upstash in Singapore too. The Hobby plan is for non-commercial use, so move to Pro before launch.
+
+## Setup by hand
+
+These steps need your accounts. Do them once per environment, staging first.
+
+1. **Supabase:** create a project in Singapore and switch it to asymmetric JWT signing keys. Link it with `npx supabase link`, review `npx supabase db push --dry-run`, then run `npx supabase db push`. Do not push `seed.sql`: it holds sample places. Insert the categories separately.
+2. **Upstash:** create a regional Redis database in Singapore.
+3. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set a daily quota per API and budget alerts **before** the key is used.
+4. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.
+5. Check `/v1/health/ready`, sign in with a test user and compute one route.
+
+## Release and rollback
+
+- Apply migrations first, then deploy the code that needs them. Migrations must stay compatible with the running version.
+- Roll back code with Vercel's instant rollback. Roll back the database with a new migration; see [database schema](DATABASE_SCHEMA.md).

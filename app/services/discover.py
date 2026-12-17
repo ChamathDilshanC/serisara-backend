@@ -1,0 +1,112 @@
+"""
+Module: discover.py
+
+Description:
+    Finds curated places near a point or along a route, and stores reviews.
+
+Author: ChamathDilshanC
+Created: 2026-12-17
+Last Modified: 2026-12-17
+"""
+
+import uuid
+from urllib.parse import quote
+
+import asyncpg
+import polyline
+
+from app.core.cache import Cache, cache_key, round_coordinate
+from app.core.config import Settings
+from app.core.errors import ConflictError, NotFoundError, UnauthorizedError, UnprocessableError
+from app.db.pool import Database
+from app.db.queries import places as queries
+from app.schemas.places import (
+    AlongRouteResponse,
+    DiscoveredPlace,
+    NearbyResponse,
+    Review,
+    ReviewInput,
+    RoutePlace,
+)
+
+_PHOTO_PATH = "/storage/v1/object/public/place-photos/"
+
+
+class DiscoverService:
+    """Reads and reviews curated places."""
+
+    def __init__(self, db: Database, cache: Cache, settings: Settings) -> None:
+        """Use the shared database and cache."""
+        self._db = db
+        self._cache = cache
+        self._ttl_s = settings.cache_ttl_nearby_s
+        self._photo_base = settings.supabase_base_url + _PHOTO_PATH
+
+    async def nearby(
+        self, lat: float, lng: float, radius_m: int, category: str | None
+    ) -> NearbyResponse:
+        """Return published places around a point."""
+        lat, lng = round_coordinate(lat), round_coordinate(lng)
+        key = cache_key("nearby", lat=lat, lng=lng, radius=radius_m, category=category)
+        if cached := await self._cache.get(key, NearbyResponse):
+            return cached
+        async with self._db.transaction(readonly=True) as connection:
+            rows = await queries.fetch_nearby(connection, lat, lng, radius_m, category)
+        result = NearbyResponse(places=[DiscoveredPlace(**self._fields(row)) for row in rows])
+        await self._cache.set(key, result, self._ttl_s)
+        return result
+
+    async def along_route(self, encoded_polyline: str, buffer_m: int) -> AlongRouteResponse:
+        """Return published hidden gems close to a route line.
+
+        Raises:
+            UnprocessableError: If the line is not a valid encoded polyline.
+        """
+        _check_polyline(encoded_polyline)
+        async with self._db.transaction(readonly=True) as connection:
+            rows = await queries.fetch_along_route(connection, encoded_polyline, buffer_m)
+        return AlongRouteResponse(places=[RoutePlace(**self._fields(row)) for row in rows])
+
+    async def add_review(
+        self, place_id: uuid.UUID, user_id: uuid.UUID, review: ReviewInput
+    ) -> Review:
+        """Store the caller's only review of a place.
+
+        Raises:
+            NotFoundError: If the place does not exist or is not published.
+            ConflictError: If the caller has already reviewed it.
+            UnauthorizedError: If the caller's account was deleted.
+        """
+        try:
+            async with self._db.transaction() as connection:
+                row = await queries.insert_review(
+                    connection, place_id, user_id, review.rating, review.body
+                )
+        except asyncpg.UniqueViolationError as error:
+            raise ConflictError(
+                "You have already reviewed this place.", code="already_reviewed"
+            ) from error
+        except asyncpg.ForeignKeyViolationError as error:
+            raise UnauthorizedError("This account no longer exists.") from error
+        if row is None:
+            raise NotFoundError("This place does not exist.", code="place_not_found")
+        return Review(**row)
+
+    def _fields(self, row: asyncpg.Record) -> dict[str, object]:
+        fields = dict(row)
+        path = fields.pop("photo_path")
+        fields["photo_url"] = self._photo_base + quote(path) if path else None
+        return fields
+
+
+def _check_polyline(encoded: str) -> None:
+    """Refuse text PostGIS would misread as a line somewhere else on the globe."""
+    try:
+        points = polyline.decode(encoded)
+    except (IndexError, ValueError):
+        points = []
+    if len(points) < 2 or any(abs(lat) > 90 or abs(lng) > 180 for lat, lng in points):
+        raise UnprocessableError(
+            "polyline must be an encoded polyline (precision 5) with at least two points.",
+            code="invalid_polyline",
+        )

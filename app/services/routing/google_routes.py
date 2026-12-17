@@ -27,8 +27,8 @@ from app.services.routing.base import (
     ProviderRoute,
     RouteQuery,
     TrafficLevel,
-    UsageSink,
 )
+from app.services.usage import UsageRecorder
 
 logger = get_logger(__name__)
 
@@ -151,7 +151,7 @@ class GoogleRoutesProvider:
         """Use a configured Google client."""
         self._client = client
 
-    async def compute_routes(self, query: RouteQuery, usage: UsageSink) -> list[ProviderRoute]:
+    async def compute_routes(self, query: RouteQuery, usage: UsageRecorder) -> list[ProviderRoute]:
         """Call computeRoutes. See ``RoutingProvider``."""
         payload = await self._client.request(
             "compute_routes",
@@ -167,7 +167,7 @@ class GoogleRoutesProvider:
             raise _unexpected("compute_routes", error) from error
         return [_to_route(route, query) for route in response.routes]
 
-    async def compute_matrix(self, query: MatrixQuery, usage: UsageSink) -> list[MatrixElement]:
+    async def compute_matrix(self, query: MatrixQuery, usage: UsageRecorder) -> list[MatrixElement]:
         """Call computeRouteMatrix. See ``RoutingProvider``."""
         body: dict[str, Any] = {
             "origins": [{"waypoint": _waypoint(point)} for point in query.origins],
