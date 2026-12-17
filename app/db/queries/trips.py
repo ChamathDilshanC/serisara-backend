@@ -11,7 +11,7 @@ Last Modified: 2026-12-17
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
@@ -28,14 +28,16 @@ _SUMMARY = """
 
 
 class StopRow(NamedTuple):
-    """A stop to store."""
+    """A stop to store. The position of a curated place replaces ``lat`` and ``lng``."""
 
-    label: str
-    lat: float
-    lng: float
+    label: str | None
+    lat: float | None
+    lng: float | None
     google_place_id: str | None
     place_id: uuid.UUID | None
     dwell_minutes: int
+    coords_source: str
+    coords_fetched_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,25 +93,18 @@ async def fetch_trip(connection: Connection, trip_id: uuid.UUID) -> asyncpg.Reco
 
 
 async def fetch_stops(connection: Connection, trip_id: uuid.UUID) -> list[asyncpg.Record]:
-    """Return a trip's stops in order. A check constraint allows at most 10."""
+    """Return a trip's stops in order. A check constraint allows at most 10.
+
+    The position is null if it came from Google and has been cleared since.
+    """
     return await connection.fetch(
         """
-        select id, position, label, google_place_id, place_id, dwell_minutes,
-          extensions.st_y(location::extensions.geometry) as lat,
-          extensions.st_x(location::extensions.geometry) as lng
-        from public.trip_stops where trip_id = $1 order by position
-        """,
-        trip_id,
-    )
-
-
-async def fetch_route(connection: Connection, trip_id: uuid.UUID) -> asyncpg.Record | None:
-    """Return the saved route of a trip."""
-    return await connection.fetchrow(
-        """
-        select provider, polyline, distance_m, duration_s, static_duration_s,
-          legs::text as legs, computed_at
-        from public.trip_routes where trip_id = $1
+        select s.id, s.position, s.label, p.name as place_name, s.google_place_id, s.place_id,
+          s.dwell_minutes, s.coords_source, s.coords_fetched_at,
+          extensions.st_y(s.location::extensions.geometry) as lat,
+          extensions.st_x(s.location::extensions.geometry) as lng
+        from public.trip_stops s left join public.places p on p.id = s.place_id
+        where s.trip_id = $1 order by s.position
         """,
         trip_id,
     )
@@ -162,12 +157,19 @@ async def insert_stops(
     await connection.execute(
         """
         insert into public.trip_stops
-          (trip_id, position, label, location, google_place_id, place_id, dwell_minutes)
+          (trip_id, position, label, location, google_place_id, place_id, dwell_minutes,
+           coords_source, coords_fetched_at)
         select $1, s.ordinal - 1, s.label,
-          extensions.st_point(s.lng, s.lat)::extensions.geography,
-          s.google_place_id, s.place_id, s.dwell_minutes
-        from unnest($2::text[], $3::float8[], $4::float8[], $5::text[], $6::uuid[], $7::int[])
-          with ordinality as s (label, lat, lng, google_place_id, place_id, dwell_minutes, ordinal)
+          coalesce(p.location, extensions.st_point(s.lng, s.lat)::extensions.geography),
+          s.google_place_id, s.place_id, s.dwell_minutes, s.coords_source, s.coords_fetched_at
+        from unnest(
+          $2::text[], $3::float8[], $4::float8[], $5::text[], $6::uuid[], $7::int[], $8::text[],
+          $9::timestamptz[]
+        ) with ordinality as s (
+          label, lat, lng, google_place_id, place_id, dwell_minutes, coords_source,
+          coords_fetched_at, ordinal
+        )
+        left join public.places p on p.id = s.place_id
         """,
         trip_id,
         [stop.label for stop in stops],
@@ -176,6 +178,28 @@ async def insert_stops(
         [stop.google_place_id for stop in stops],
         [stop.place_id for stop in stops],
         [stop.dwell_minutes for stop in stops],
+        [stop.coords_source for stop in stops],
+        [stop.coords_fetched_at for stop in stops],
+    )
+
+
+async def restore_google_positions(
+    connection: Connection, trip_id: uuid.UUID, positions: Mapping[str, tuple[float, float]]
+) -> None:
+    """Store newly fetched positions, by Google place ID, for stops that have none."""
+    await connection.execute(
+        """
+        update public.trip_stops s
+        set location = extensions.st_point(n.lng, n.lat)::extensions.geography,
+          coords_fetched_at = now()
+        from unnest($2::text[], $3::float8[], $4::float8[]) as n (google_place_id, lat, lng)
+        where s.trip_id = $1 and s.coords_source = 'google' and s.location is null
+          and s.google_place_id = n.google_place_id
+        """,
+        trip_id,
+        list(positions),
+        [lat for lat, _ in positions.values()],
+        [lng for _, lng in positions.values()],
     )
 
 
@@ -217,43 +241,5 @@ async def update_trip(
 
 
 async def delete_trip(connection: Connection, trip_id: uuid.UUID) -> None:
-    """Delete a trip. Stops and route go with it."""
+    """Delete a trip. Its stops go with it."""
     await connection.execute("delete from public.trips where id = $1", trip_id)
-
-
-async def delete_route(connection: Connection, trip_id: uuid.UUID) -> None:
-    """Remove a saved route that no longer fits its trip."""
-    await connection.execute("delete from public.trip_routes where trip_id = $1", trip_id)
-
-
-async def upsert_route(
-    connection: Connection,
-    trip_id: uuid.UUID,
-    *,
-    provider: str,
-    polyline: str,
-    distance_m: int,
-    duration_s: int,
-    static_duration_s: int,
-    legs_json: str,
-) -> None:
-    """Store the route of a trip, replacing an earlier one."""
-    await connection.execute(
-        """
-        insert into public.trip_routes
-          (trip_id, provider, polyline, distance_m, duration_s, static_duration_s, legs)
-        values ($1, $2, $3, $4, $5, $6, $7::jsonb)
-        on conflict (trip_id) do update set
-          provider = excluded.provider, polyline = excluded.polyline,
-          distance_m = excluded.distance_m, duration_s = excluded.duration_s,
-          static_duration_s = excluded.static_duration_s, legs = excluded.legs,
-          computed_at = now()
-        """,
-        trip_id,
-        provider,
-        polyline,
-        distance_m,
-        duration_s,
-        static_duration_s,
-        legs_json,
-    )

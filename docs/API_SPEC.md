@@ -17,11 +17,11 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
 | GET | `/v1/trips` | User | My trips, paginated | Implemented |
 | POST | `/v1/trips` | User | Create a trip with stops | Implemented |
-| GET | `/v1/trips/{id}` | Owner | Read a trip with its stops and last route | Implemented |
+| GET | `/v1/trips/{id}` | Owner | Read a trip with its stops | Implemented |
 | PATCH | `/v1/trips/{id}` | Owner | Change trip fields | Implemented |
 | DELETE | `/v1/trips/{id}` | Owner | Delete a trip | Implemented |
 | PUT | `/v1/trips/{id}/stops` | Owner | Replace the ordered stops | Implemented |
-| POST | `/v1/trips/{id}/route` | Owner | Compute and save the route | Implemented |
+| POST | `/v1/trips/{id}/route` | Owner | Compute the route | Implemented |
 | GET | `/v1/offline/regions` | User | Guide packs | Implemented |
 | GET | `/v1/offline/regions/{id}/bundle` | User | One pack's content | Implemented |
 
@@ -105,6 +105,12 @@ Send a new UUID as `Idempotency-Key` (8 to 128 visible ASCII characters) with `P
 - A failed request does not use up its key.
 - Never reuse a key for another trip, not even later: the key determines the trip's ID, so you would get the first trip back.
 
+### Google content
+
+Responses of `/v1/routes/*`, `/v1/places/autocomplete`, `/v1/places/{google_place_id}` and `/v1/trips/{id}/route` contain Google Maps content. They carry `Cache-Control: no-store`. Clients must not write them to disk, with two exceptions: place IDs, without a limit, and positions, for at most 30 days. The reasons are in [ADR 0002](ADR/0002-google-maps-terms-compliance.md).
+
+`cached` in route responses is deprecated and always false.
+
 ### Versioning
 
 Breaking changes go to `/v2`.
@@ -176,7 +182,6 @@ Only `origin` and `destination` are required; the rest shows the defaults, excep
   "provider": "google",
   "traffic_included": true,
   "departure_time": "2026-12-17T02:30:00Z",
-  "cached": false,
   "computed_at": "2026-12-17T02:30:00Z"
 }
 ```
@@ -193,7 +198,7 @@ There are one to three routes, the fastest first.
 A route has one label. If the calmest route is also the shortcut, `less_traffic` is not given to a worse one.
 
 - `traffic_delay_s` is `duration_s` minus `static_duration_s`, never below 0.
-- `eta` is the arrival at the end of a leg in Asia/Colombo time: departure, plus the legs so far, plus `dwell_minutes` of earlier stops. It is calculated for every response, also for cached ones.
+- `eta` is the arrival at the end of a leg in Asia/Colombo time: departure, plus the legs so far, plus `dwell_minutes` of earlier stops. 
 - `duration_s` is driving time only and excludes stays.
 - `stop_order` lists indexes into the request's `stops` in travel order; `legs` follow that order.
 - `traffic_segments` use indexes into the decoded polyline.
@@ -209,7 +214,6 @@ Takes 1 to 10 `origins` and `destinations`, plus `travel_mode`, `departure_time`
   ],
   "provider": "google",
   "traffic_included": false,
-  "cached": false,
   "computed_at": "2026-12-17T02:30:00Z"
 }
 ```
@@ -218,7 +222,7 @@ If `reachable` is false, the three values are null.
 
 ## Places
 
-Place data comes from Google and needs Google attribution where the app shows it without a Google map.
+Place data comes from Google and needs Google attribution where the app shows it without a Google map. See [Google content](#google-content) for what may be stored.
 
 ### `GET /v1/places/autocomplete`
 
@@ -284,12 +288,12 @@ Only the owner can use these endpoints, also for public trips. `is_public` lets 
   "is_public": false,
   "stops": [
     {"label": "Colombo", "lat": 6.9271, "lng": 79.8612},
-    {"label": "Kandy", "lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "dwell_minutes": 60}
+    {"lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "dwell_minutes": 60}
   ]
 }
 ```
 
-Only `title` is required. At most 10 stops, origin and destination included. A stop may also carry `place_id`, the UUID of a curated place. Trip and stops are stored together or not at all. The answer is 201 with a `Location` header and the trip:
+Only `title` is required. At most 10 stops, origin and destination included. Trip and stops are stored together or not at all. The answer is 201 with a `Location` header and the trip:
 
 ```json
 {
@@ -303,14 +307,31 @@ Only `title` is required. At most 10 stops, origin and destination included. A s
   "created_at": "2026-12-17T02:30:00Z",
   "updated_at": "2026-12-17T02:30:00Z",
   "stops": [
-    {"id": "<uuid>", "position": 0, "label": "Colombo", "lat": 6.9271, "lng": 79.8612, "google_place_id": null, "place_id": null, "dwell_minutes": 0},
-    {"id": "<uuid>", "position": 1, "label": "Kandy", "lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "place_id": null, "dwell_minutes": 60}
+    {"id": "<uuid>", "position": 0, "label": "Colombo", "place_name": null, "lat": 6.9271, "lng": 79.8612, "coords_source": "user", "google_place_id": null, "place_id": null, "dwell_minutes": 0},
+    {"id": "<uuid>", "position": 1, "label": null, "place_name": null, "lat": 7.2906, "lng": 80.6337, "coords_source": "google", "google_place_id": "ChIJ...", "place_id": null, "dwell_minutes": 60}
   ],
   "route": null
 }
 ```
 
-`route` is the last saved route with `provider`, `polyline`, `distance_m`, `duration_s`, `static_duration_s`, `legs` and `computed_at`. Its arrival times were valid when it was computed.
+| Stop field | Rule |
+| --- | --- |
+| `label` | Text typed by the user. Required unless the stop has a place ID. **Never send a name that came from Google** |
+| `lat`, `lng` | Required together, unless the stop has `google_place_id` or `place_id` |
+| `google_place_id` | Optional. Send the position from the details request that returned it |
+| `place_id` | Optional UUID of a curated place. Its own position and name are then used |
+
+The response adds `place_name`, the current name of the curated place, and `coords_source`:
+
+| `coords_source` | Meaning |
+| --- | --- |
+| `user` | The user set the position |
+| `serisara` | Position of a curated place |
+| `google` | Position from Google. It is deleted after 29 days: `lat` and `lng` are then null until the trip is routed again |
+
+For a stop with only a `google_place_id` and no label, request the [place details](#get-v1placesgoogle_place_id) to show its name.
+
+`route` is deprecated and always null: Google's terms do not allow storing routes.
 
 ### `GET /v1/trips` and `GET /v1/trips/{id}`
 
@@ -318,27 +339,27 @@ The list returns `{"trips": [...], "next_cursor": null}` with the fields above e
 
 ### `PATCH /v1/trips/{id}`
 
-Send any of `title`, `travel_mode`, `depart_at`, `options`, `is_public`. Absent fields keep their value; only `depart_at` can be null. `options` is replaced as a whole. Changing the mode, departure or options removes the saved route.
+Send any of `title`, `travel_mode`, `depart_at`, `options`, `is_public`. Absent fields keep their value; only `depart_at` can be null. `options` is replaced as a whole.
 
 ### `PUT /v1/trips/{id}/stops`
 
-Replaces all stops with `{"stops": [...]}` in travel order and removes the saved route. Stop IDs change.
+Replaces all stops with `{"stops": [...]}` in travel order. Stop IDs change. Sending a Google position back unchanged keeps the date on which it expires.
 
 ### `DELETE /v1/trips/{id}`
 
-Answers 204. Stops and route are deleted too.
+Answers 204. The stops are deleted too.
 
 ### `POST /v1/trips/{id}/route`
 
 Has no body. Computes the route through the saved stops: the first is the origin, the last the destination. Stays at those two are ignored. The order is never changed and no alternatives are requested. Written steps are included, in the language of the `language` query parameter (default `en`).
 
-The response is the same as for `/v1/routes/compute`, with one route. It replaces the trip's earlier saved route; if anything fails, the earlier one is kept. A `depart_at` in the past is treated as now.
+The response is the same as for `/v1/routes/compute`, with one route. It is not stored. Expired positions are looked up first, which takes one more request to Google per place. A `depart_at` in the past is treated as now.
 
-It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka or unknown options, and 409 `conflict` if the trip changed during the calculation.
+It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka, unknown options, or a place that no longer exists on Google Maps.
 
 ## Offline packs
 
-A pack holds curated places, tips and photos of a region. It never contains map tiles.
+A pack holds Serisara's own places, tips and photos of a region. It never contains map tiles, routes or other Google content, so an app may store it.
 
 ### `GET /v1/offline/regions`
 

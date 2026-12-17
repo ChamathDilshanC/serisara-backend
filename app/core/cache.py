@@ -2,8 +2,11 @@
 Module: cache.py
 
 Description:
-    Shared response cache in Redis. A cache problem never fails a request: reads
-    become misses and writes are dropped.
+    Shared cache in Redis for Serisara's own data. A cache problem never fails a
+    request: reads become misses and writes are dropped.
+
+    Content from Google must never be stored here, because its terms forbid it. See
+    docs/ADR/0002-google-maps-terms-compliance.md.
 
 Author: ChamathDilshanC
 Created: 2026-12-17

@@ -14,4 +14,4 @@ General principles are in the [main policy](https://github.com/ChamathDilshanC/s
 
 ## Adding a routing provider
 
-Services know only the `RoutingProvider` protocol in `app/services/routing/base.py`. A new adapter implements it in its own module, records billable calls, and raises `ProviderError` or `ProviderQuotaError`. Then add its name to `ROUTING_PROVIDER` in `app/core/config.py` and choose it in `app/api/resources.py`. Cache keys contain the provider name, and `trip_routes` already accepts `mapbox`. A Mapbox adapter is **Proposed**; nothing of it exists.
+Services know only the `RoutingProvider` protocol in `app/services/routing/base.py`. A new adapter implements it in its own module, records billable calls, and raises `ProviderError` or `ProviderQuotaError`. Then add its name to `ROUTING_PROVIDER` in `app/core/config.py` and choose it in `app/api/resources.py`. Check its terms before storing anything it returns. A Mapbox adapter is **Proposed**; nothing of it exists.

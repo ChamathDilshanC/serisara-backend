@@ -24,6 +24,8 @@ from app.schemas.common import (
 )
 
 MAX_STOPS = 10
+# Google's terms forbid caching. The field stays so that existing clients keep working.
+_CACHED = Field(default=False, deprecated=True, description="Always false.")
 
 
 class TravelMode(StrEnum):
@@ -133,7 +135,7 @@ class ComputeRoutesResponse(BaseModel):
     provider: str = Field(examples=["google"])
     traffic_included: bool = Field(description="False if live traffic was not used.")
     departure_time: datetime
-    cached: bool
+    cached: bool = _CACHED
     computed_at: datetime = Field(description="When the provider calculated the routes.")
 
 
@@ -164,5 +166,5 @@ class MatrixResponse(BaseModel):
     elements: list[MatrixElement]
     provider: str
     traffic_included: bool
-    cached: bool
+    cached: bool = _CACHED
     computed_at: datetime

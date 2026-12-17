@@ -2,7 +2,7 @@
 Module: routes.py
 
 Description:
-    Route computation endpoints. Both cause paid provider calls on a cache miss.
+    Route computation endpoints. Every request causes a paid provider call.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
@@ -11,7 +11,7 @@ Last Modified: 2026-12-17
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import UsageDep
+from app.api.deps import UsageDep, no_store
 from app.api.resources import ResourcesDep
 from app.core.errors import problems
 from app.core.ratelimit import Group, rate_limit
@@ -25,7 +25,7 @@ from app.schemas.routes import (
 router = APIRouter(
     prefix="/routes",
     tags=["routes"],
-    dependencies=[Depends(rate_limit(Group.ROUTES))],
+    dependencies=[Depends(rate_limit(Group.ROUTES)), Depends(no_store)],
     responses=problems(401, 422, 429, 502, 503),
 )
 

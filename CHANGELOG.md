@@ -4,6 +4,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ## [Unreleased]
 
+### Changed
+
+- Stops of a trip: `label` is optional for stops with a place, `lat` and `lng` can be null, and `place_name` and `coords_source` are new.
+- Autocomplete sends the query to Google as typed, apart from extra spaces.
+
+### Removed
+
+- Everything that stored Google Maps content, because Google's terms do not allow it: the caches for routes, matrices, autocomplete and place details with their `CACHE_TTL_*` settings, and the table `trip_routes`. `cached` and a trip's `route` stay in the API as deprecated fields, always `false` and `null`. See [ADR 0002](docs/ADR/0002-google-maps-terms-compliance.md).
+
+### Fixed
+
+- Positions that came from Google are deleted after 29 days and looked up again when a trip is routed.
+
 ### Added
 
 - Repository created with one bootstrap commit made directly on `main` (`chore: initialize repository`), because an empty repository has no branch to open a pull request against. Every later change goes through a task branch and pull request.
@@ -14,7 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Database schema: 12 tables with constraints, indexes, row level security and explicit grants; nearby, along-route and region refresh functions; storage buckets; seed with translated categories and draft sample places.
 - Supabase access token verification with cached public keys, required and optional sign-in, and trip ownership checks.
 - Rate limits per user, address and in total, with `RateLimit-*` headers; a shared response cache with configurable lifetimes; usage logging for billable calls.
-- Route computation through the Google Routes API: `POST /v1/routes/compute` with ranked alternatives, traffic delays and arrival times, `POST /v1/routes/matrix`, and `POST /v1/trips/{id}/route`, which saves the result. Another provider can be added behind the same interface.
+- Route computation through the Google Routes API: `POST /v1/routes/compute` with ranked alternatives, traffic delays and arrival times, `POST /v1/routes/matrix`, and `POST /v1/trips/{id}/route`. Another provider can be added behind the same interface.
 - Place autocomplete and details through the Google Places API (New), discovery of curated places near a point or along a route, and reviews.
 - A manual smoke script for real Google requests.
 - Trips: create with idempotency keys, list with cursor pagination, read, change, replace stops and delete.

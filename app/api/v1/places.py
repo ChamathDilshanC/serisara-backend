@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
 
-from app.api.deps import UsageDep
+from app.api.deps import UsageDep, no_store
 from app.api.resources import ResourcesDep
 from app.core.errors import UnprocessableError, problems
 from app.core.ratelimit import Group, rate_limit
@@ -43,7 +43,7 @@ SessionToken = Annotated[
 @router.get(
     "/autocomplete",
     summary="Suggest places",
-    dependencies=[Depends(rate_limit(Group.AUTOCOMPLETE))],
+    dependencies=[Depends(rate_limit(Group.AUTOCOMPLETE)), Depends(no_store)],
     responses=problems(502),
 )
 async def autocomplete(
@@ -67,7 +67,7 @@ async def autocomplete(
 @router.get(
     "/{google_place_id}",
     summary="Read place details",
-    dependencies=[Depends(rate_limit(Group.PLACE_DETAILS))],
+    dependencies=[Depends(rate_limit(Group.PLACE_DETAILS)), Depends(no_store)],
     responses=problems(404, 502),
 )
 async def place_details(

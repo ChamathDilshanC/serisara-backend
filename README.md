@@ -1,6 +1,6 @@
 # Serisara backend
 
-FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, limits and caches paid map calls, ranks routes, and stores trips and curated places.
+FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, limits paid map calls, ranks routes, and stores trips and curated places.
 
 **Status:** every version 1 endpoint is implemented and tested locally. Nothing is deployed, and no real Google call has been made yet.
 
@@ -64,7 +64,7 @@ compose.yaml       Local Redis
 | [API specification](docs/API_SPEC.md) | Endpoints, errors, pagination, limits, idempotency |
 | [Database schema](docs/DATABASE_SCHEMA.md) | Tables, policies, functions, migrations |
 | [Security](docs/SECURITY.md) | Authentication, keys, data handling, threats |
-| [Performance](docs/PERFORMANCE.md) | Caching, limits, cost, measurements |
+| [Performance](docs/PERFORMANCE.md) | Limits, cost, caching, measurements |
 | [Deployment](docs/DEPLOYMENT.md) | Environments, release, rollback |
 | [Testing strategy](docs/TESTING_STRATEGY.md) | What is tested and how |
 | [Coding standards](docs/CODING_STANDARDS.md) | Conventions |

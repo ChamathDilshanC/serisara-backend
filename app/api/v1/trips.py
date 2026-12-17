@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 
-from app.api.deps import UsageDep
+from app.api.deps import UsageDep, no_store
 from app.api.resources import ResourcesDep
 from app.core.errors import problems
 from app.core.ratelimit import Group, rate_limit
@@ -74,7 +74,7 @@ async def create_trip(
 
 @router.get("/{trip_id}", summary="Read a trip", dependencies=_READ, responses=problems(403, 404))
 async def read_trip(trip_id: uuid.UUID, resources: ResourcesDep, user: CurrentUser) -> Trip:
-    """Return a trip with its stops and last route."""
+    """Return a trip with its stops."""
     return await resources.trips.get(trip_id, user)
 
 
@@ -84,7 +84,7 @@ async def read_trip(trip_id: uuid.UUID, resources: ResourcesDep, user: CurrentUs
 async def update_trip(
     trip_id: uuid.UUID, changes: TripUpdate, resources: ResourcesDep, user: CurrentUser
 ) -> Trip:
-    """Change the given fields. A new mode, departure or option removes the saved route."""
+    """Change the given fields and keep the others."""
     return await resources.trips.update(trip_id, user, changes)
 
 
@@ -96,7 +96,7 @@ async def update_trip(
     responses=problems(403, 404),
 )
 async def delete_trip(trip_id: uuid.UUID, resources: ResourcesDep, user: CurrentUser) -> None:
-    """Delete a trip with its stops and route. This cannot be undone."""
+    """Delete a trip with its stops. This cannot be undone."""
     await resources.trips.delete(trip_id, user)
 
 
@@ -109,14 +109,14 @@ async def delete_trip(trip_id: uuid.UUID, resources: ResourcesDep, user: Current
 async def replace_stops(
     trip_id: uuid.UUID, body: StopsReplace, resources: ResourcesDep, user: CurrentUser
 ) -> Trip:
-    """Store a new ordered list of stops and remove the saved route."""
+    """Store a new ordered list of stops."""
     return await resources.trips.replace_stops(trip_id, user, body.stops)
 
 
 @router.post(
     "/{trip_id}/route",
-    summary="Compute and save the route",
-    dependencies=[Depends(rate_limit(Group.ROUTES))],
+    summary="Compute the route",
+    dependencies=[Depends(rate_limit(Group.ROUTES)), Depends(no_store)],
     responses=problems(403, 404, 409, 502),
 )
 async def compute_route(
@@ -126,7 +126,13 @@ async def compute_route(
     usage: UsageDep,
     language: Language = "en",
 ) -> ComputeRoutesResponse:
-    """Route through the stops in their saved order, and store the result with the trip."""
+    """Route through the stops in their saved order. The result is not stored."""
     return await compute_trip_route(
-        resources.db, resources.routing, trip_id, user, usage, language=language
+        resources.db,
+        resources.routing,
+        resources.places,
+        trip_id,
+        user,
+        usage,
+        language=language,
     )

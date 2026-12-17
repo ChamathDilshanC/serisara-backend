@@ -34,13 +34,13 @@ def test_key_ignores_argument_order_but_not_values():
 
 def test_key_is_stable_between_releases():
     """A changed hash would silently empty the cache on deploy."""
-    assert cache_key("routes", lat=6.9271) == (
-        "cache:v1:routes:66494fbea62696cb279955648a389cbcb6327a87"
+    assert cache_key("nearby", lat=6.9271) == (
+        "cache:v1:nearby:66494fbea62696cb279955648a389cbcb6327a87"
     )
 
 
 def test_key_hides_its_parts():
-    assert "secret beach" not in cache_key("autocomplete", text="secret beach")
+    assert "secret beach" not in cache_key("nearby", text="secret beach")
 
 
 def test_coordinates_round_to_eleven_metres():

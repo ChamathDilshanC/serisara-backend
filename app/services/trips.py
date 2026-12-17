@@ -2,8 +2,8 @@
 Module: trips.py
 
 Description:
-    Business rules for trips: ownership, pagination, idempotent creation, and when a
-    saved route becomes outdated.
+    Business rules for trips: ownership, pagination, idempotent creation, and how long
+    positions from Google are kept.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
@@ -13,8 +13,8 @@ Last Modified: 2026-12-17
 import base64
 import hashlib
 import uuid
-from collections.abc import Sequence
-from datetime import datetime
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
@@ -33,9 +33,8 @@ from app.core.security import User, require_owner
 from app.db.pool import Connection, Database
 from app.db.queries import trips as queries
 from app.schemas.common import PlausibleDatetime
-from app.schemas.routes import Leg
 from app.schemas.trips import (
-    SavedRoute,
+    CoordsSource,
     Trip,
     TripCreate,
     TripOptions,
@@ -50,9 +49,6 @@ logger = get_logger(__name__)
 
 _IDEMPOTENCY_TTL_S = 86_400
 _IDEMPOTENCY_NAMESPACE = uuid.UUID("3b0c1f4e-6f0d-4c55-9d0e-5a3f2c7b9e11")
-# Changes to these fields make a saved route or its arrival times wrong.
-_ROUTE_FIELDS = frozenset({"travel_mode", "depart_at", "options"})
-_LEGS = TypeAdapter(list[Leg])
 _CURSOR: TypeAdapter[tuple[datetime, uuid.UUID]] = TypeAdapter(tuple[PlausibleDatetime, uuid.UUID])
 
 
@@ -102,7 +98,7 @@ class TripService:
         return TripPage(trips=trips, next_cursor=_encode_cursor(trips[-1]) if has_more else None)
 
     async def get(self, trip_id: uuid.UUID, user: User) -> Trip:
-        """Return a trip with its stops and saved route."""
+        """Return a trip with its stops."""
         async with self._db.transaction(readonly=True) as connection:
             return await _load_trip(connection, trip_id, user)
 
@@ -147,8 +143,7 @@ class TripService:
         return stored, replayed
 
     async def update(self, trip_id: uuid.UUID, user: User, changes: TripUpdate) -> Trip:
-        """Change fields of a trip. Drops the saved route if it no longer fits."""
-        fields = changes.model_fields_set
+        """Change the given fields of a trip."""
         async with self._db.transaction() as connection:
             await ensure_trip_owner(connection, trip_id, user, lock=True)
             await queries.update_trip(
@@ -156,34 +151,32 @@ class TripService:
                 trip_id,
                 title=changes.title,
                 travel_mode=changes.travel_mode,
-                set_depart_at="depart_at" in fields,
+                set_depart_at="depart_at" in changes.model_fields_set,
                 depart_at=changes.depart_at,
                 options_json=changes.options.model_dump_json() if changes.options else None,
                 is_public=changes.is_public,
             )
-            if fields & _ROUTE_FIELDS:
-                await queries.delete_route(connection, trip_id)
             return await _load_trip(connection, trip_id, user)
 
     async def replace_stops(
         self, trip_id: uuid.UUID, user: User, stops: Sequence[TripStopInput]
     ) -> Trip:
-        """Replace all stops of a trip and drop its saved route.
+        """Replace all stops of a trip.
 
         Raises:
             UnprocessableError: If a stop refers to an unknown curated place.
         """
         async with self._db.transaction() as connection:
             await ensure_trip_owner(connection, trip_id, user, lock=True)
+            current = await queries.fetch_stops(connection, trip_id)
             await queries.delete_stops(connection, trip_id)
-            await _insert_stops(connection, trip_id, stops)
-            await queries.delete_route(connection, trip_id)
+            await _insert_stops(connection, trip_id, stops, current)
             # Without changes this only renews updated_at, which orders the trip list.
             await queries.update_trip(connection, trip_id)
             return await _load_trip(connection, trip_id, user)
 
     async def delete(self, trip_id: uuid.UUID, user: User) -> None:
-        """Delete a trip with its stops and route."""
+        """Delete a trip with its stops."""
         async with self._db.transaction() as connection:
             await ensure_trip_owner(connection, trip_id, user, lock=True)
             await queries.delete_trip(connection, trip_id)
@@ -210,25 +203,48 @@ class TripService:
 
 
 async def _insert_stops(
-    connection: Connection, trip_id: uuid.UUID, stops: Sequence[TripStopInput]
+    connection: Connection,
+    trip_id: uuid.UUID,
+    stops: Sequence[TripStopInput],
+    current: Iterable[asyncpg.Record] = (),
 ) -> None:
-    rows = [
-        queries.StopRow(
-            label=stop.label,
-            lat=stop.lat,
-            lng=stop.lng,
-            google_place_id=stop.google_place_id,
-            place_id=stop.place_id,
-            dwell_minutes=stop.dwell_minutes,
-        )
-        for stop in stops
-    ]
+    known = {
+        row["google_place_id"]: row
+        for row in current
+        if row["coords_source"] == CoordsSource.GOOGLE
+    }
+    rows = [_to_row(stop, known.get(stop.google_place_id)) for stop in stops]
     try:
         await queries.insert_stops(connection, trip_id, rows)
-    except asyncpg.ForeignKeyViolationError as error:
+    # An unknown place also has no position, which a check constraint may refuse first.
+    except (asyncpg.ForeignKeyViolationError, asyncpg.CheckViolationError) as error:
         raise UnprocessableError(
             "A stop refers to a curated place that does not exist.", code="unknown_place"
         ) from error
+
+
+def _to_row(stop: TripStopInput, known: asyncpg.Record | None) -> queries.StopRow:
+    """Build the row of a stop. ``known`` is the trip's current stop at the same Google place.
+
+    Sending a Google position back unchanged must not extend its 30 days, so it keeps the
+    date on which it was fetched.
+    """
+    lat, lng, fetched_at = stop.lat, stop.lng, None
+    if stop.coords_source is CoordsSource.GOOGLE:
+        if known and (lat is None or (lat, lng) == (known["lat"], known["lng"])):
+            lat, lng, fetched_at = known["lat"], known["lng"], known["coords_fetched_at"]
+        elif lat is not None:
+            fetched_at = datetime.now(UTC)
+    return queries.StopRow(
+        label=stop.label,
+        lat=lat,
+        lng=lng,
+        google_place_id=stop.google_place_id,
+        place_id=stop.place_id,
+        dwell_minutes=stop.dwell_minutes,
+        coords_source=stop.coords_source,
+        coords_fetched_at=fetched_at,
+    )
 
 
 async def _load_trip(connection: Connection, trip_id: uuid.UUID, user: User) -> Trip:
@@ -237,35 +253,20 @@ async def _load_trip(connection: Connection, trip_id: uuid.UUID, user: User) -> 
         raise NotFoundError("This trip does not exist.")
     require_owner(row["user_id"], user)
     stops = await queries.fetch_stops(connection, trip_id)
-    route = await queries.fetch_route(connection, trip_id)
-    return Trip(
-        **_summary_fields(row),
-        stops=[TripStop(**stop) for stop in stops],
-        route=_parse_route(route) if route else None,
-    )
-
-
-# The app may also write these JSON columns through Supabase, where only their outer type
-# is checked. Unexpected content must not make the trip unreadable.
+    return Trip(**_summary_fields(row), stops=[TripStop(**stop) for stop in stops])
 
 
 def _summary_fields(row: asyncpg.Record) -> dict[str, Any]:
     fields = dict(row)
     del fields["user_id"]
+    # The app may also write this JSON column through Supabase, where only its outer type is
+    # checked. Unexpected content must not make the trip unreadable.
     try:
         fields["options"] = TripOptions.model_validate_json(fields["options"])
     except ValidationError:
         logger.warning("trip.options_invalid")
         fields["options"] = TripOptions()
     return fields
-
-
-def _parse_route(row: asyncpg.Record) -> SavedRoute | None:
-    try:
-        return SavedRoute(**{**row, "legs": _LEGS.validate_json(row["legs"])})
-    except ValidationError:
-        logger.warning("trip.route_invalid")
-        return None
 
 
 def _encode_cursor(trip: TripSummary) -> str:

@@ -88,7 +88,7 @@ class RoutingProvider(Protocol):
 
     @property
     def name(self) -> str:
-        """Stable identifier stored with saved routes."""
+        """Stable identifier reported in responses."""
 
     async def compute_routes(self, query: RouteQuery, usage: UsageRecorder) -> list[ProviderRoute]:
         """Return routes in the provider's order, or an empty list if there is none."""

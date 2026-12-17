@@ -84,7 +84,7 @@ async def test_suggestions(get, search_api, billed):
 async def test_request_is_limited_to_sri_lanka_and_hides_the_exact_position(get, search_api):
     await get("autocomplete", q=" Ella  ROCK ", lat=6.92712, lng=79.86124, session_token=SESSION)
     assert sent(search_api) == {
-        "input": "ella rock",
+        "input": "Ella ROCK",
         "includedRegionCodes": ["lk"],
         "languageCode": "en",
         "locationBias": {
@@ -94,12 +94,12 @@ async def test_request_is_limited_to_sri_lanka_and_hides_the_exact_position(get,
     }
 
 
-async def test_equal_searches_share_a_cache_entry(get, search_api, billed):
-    await get("autocomplete", q="Ella", lat=6.9271, lng=79.8612, session_token=SESSION)
-    await get("autocomplete", q="ella ", lat=6.9299, lng=79.8611, session_token="another")
-    assert search_api.call_count == len(billed) == 1
-    await get("autocomplete", q="ella", lat=6.9271, lng=79.8612, language="si")
-    assert search_api.call_count == 2
+async def test_every_search_reaches_google(get, search_api, billed, redis):
+    for _ in range(2):
+        response = await get("autocomplete", q="Ella", session_token=SESSION)
+        assert response.headers["Cache-Control"] == "no-store"
+    assert search_api.call_count == len(billed) == 2
+    assert all(isinstance(value, int) for value in redis.data.values())
 
 
 async def test_nothing_found(get, search_api):
@@ -125,7 +125,7 @@ async def test_invalid_search(get, search_api, params):
     assert not search_api.called
 
 
-async def test_details(get, place_api, billed, redis):
+async def test_details(get, place_api, billed):
     response = await get(PLACE_ID, session_token=SESSION, language="ta")
     assert response.json() == {
         "google_place_id": PLACE_ID,
@@ -145,10 +145,10 @@ async def test_details(get, place_api, billed, redis):
     mask = request.headers["X-Goog-FieldMask"]
     # These fields would raise the price of every call.
     assert not any(field in mask for field in ("rating", "OpeningHours", "Phone", "*"))
-    assert (await get(PLACE_ID, language="ta")).json() == response.json()
-    assert place_api.call_count == len(billed) == 1
+    assert response.headers["Cache-Control"] == "no-store"
     assert billed == [("places.details.pro", 1)]
-    assert 86_400 in redis.expiry.values()
+    await get(PLACE_ID, language="ta")
+    assert place_api.call_count == len(billed) == 2
 
 
 @pytest.mark.parametrize("status", [400, 404])

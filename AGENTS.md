@@ -48,7 +48,8 @@ Routers never call Google or write SQL. Services never raise HTTP exceptions; th
 - Always send a strict field mask. Adding a field may move the request to a more expensive SKU; check and document it.
 - Record every successful billable call in `api_usage`.
 - Never call real Google APIs from tests or CI.
-- Cache only with a documented key, lifetime and reason. Google's terms limit what may be kept; see [docs/SECURITY.md](docs/SECURITY.md).
+- Never write content from Google to Redis, Postgres or logs. Only place IDs may be kept, and positions for 30 days; see [ADR 0002](docs/ADR/0002-google-maps-terms-compliance.md).
+- Cache our own data only with a documented key, lifetime and reason.
 
 ## Database rules
 

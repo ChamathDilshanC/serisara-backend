@@ -12,7 +12,7 @@ import http from "k6/http";
 const API = __ENV.API_URL || "http://host.docker.internal:8010";
 const AUTH = __ENV.SUPABASE_URL || "http://host.docker.internal:55321";
 const JSON_TYPE = { "Content-Type": "application/json" };
-// The same few trips are requested again and again, so most route requests hit the cache.
+// Number of different destinations. Every request reaches the Google stub.
 const ROUTE_VARIANTS = 40;
 const ENDPOINTS = ["nearby", "along_route", "route", "autocomplete", "trip_list", "trip_create", "trip_read"];
 
