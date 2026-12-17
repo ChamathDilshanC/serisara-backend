@@ -15,6 +15,7 @@ Run these from the repository root before every push. CI runs the same commands 
 | Secrets | `docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact` | No finding | Implemented |
 | API contract | `uv run python scripts/export_openapi.py openapi.json`, then `uv run openapi-spec-validator openapi.json` | Valid document | Implemented |
 | Documentation | Part of `pytest` | Endpoint table, settings and links in sync | Implemented |
+| Translation review file | Part of `pytest` | Same texts as the pages, legal texts and seed. Update with `uv run python scripts/i18n_review.py export` | Implemented |
 
 Without these variables, the database and Redis tests are **skipped, not passed**; report them that way. With the local services running, use:
 
