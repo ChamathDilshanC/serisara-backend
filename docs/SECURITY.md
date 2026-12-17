@@ -31,7 +31,9 @@ Rotate the Google key every 6 months. `.env.example` holds placeholders only, an
 
 Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unknown fields are refused. The server never fetches a URL supplied by a user. Error details from Google are not passed on, because they can describe the key or its restrictions.
 
-**Proposed:** capped strings in trips and reviews.
+Free text is capped in length and refused if it contains NUL characters. Google place IDs are restricted to letters, digits, `_` and `-`, so they cannot alter the URL of the provider call.
+
+**Proposed:** capped strings in trips.
 
 ## Rate limiting and client addresses
 
@@ -42,6 +44,10 @@ Limiter keys in Redis contain the user ID or address and expire within about two
 ## Logging and privacy
 
 **Implemented:** logs are JSON lines with a request ID. The access log holds the method, route template, status and duration. It never holds the URL, query string, identifiers or body. A filter redacts fields with sensitive names as a safety net. Client-supplied request IDs are validated before they reach the logs.
+
+Autocomplete sends Google the user's position rounded to about 1 km, not the exact one.
+
+The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. **Open Question:** check the retention of Vercel's logs before launch.
 
 **Proposed:** trips are private by default.
 

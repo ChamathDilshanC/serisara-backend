@@ -24,7 +24,9 @@ from app.core.config import Settings
 from app.core.ratelimit import RateLimiter
 from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
+from app.services.discover import DiscoverService
 from app.services.google import GoogleClient
+from app.services.places import PlacesService
 from app.services.routing.google_routes import GoogleRoutesProvider
 from app.services.routing.service import RoutingService
 
@@ -40,6 +42,8 @@ class Resources:
     cache: Cache
     rate_limiter: RateLimiter
     routing: RoutingService
+    places: PlacesService
+    discover: DiscoverService
 
 
 def build_resources(
@@ -58,6 +62,8 @@ def build_resources(
         rate_limiter=RateLimiter(guard, settings),
         # ROUTING_PROVIDER accepts only "google" until another adapter exists.
         routing=RoutingService(GoogleRoutesProvider(google), cache, settings),
+        places=PlacesService(google, cache, settings),
+        discover=DiscoverService(db, cache, settings),
     )
 
 

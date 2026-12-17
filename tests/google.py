@@ -53,3 +53,45 @@ def sent(route: respx.Route) -> dict[str, Any]:
     """Return the body of the last request to a mocked endpoint."""
     body: dict[str, Any] = json.loads(route.calls.last.request.content)
     return body
+
+
+AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete"
+PLACE_ID = "ChIJA3B6D9FT4joRjYPTMk0uCzI"
+PLACE_URL = f"https://places.googleapis.com/v1/places/{PLACE_ID}"
+
+SUGGESTIONS = {
+    "suggestions": [
+        {
+            "placePrediction": {
+                "placeId": PLACE_ID,
+                "structuredFormat": {
+                    "mainText": {"text": "Ella Rock"},
+                    "secondaryText": {"text": "Ella, Sri Lanka"},
+                },
+                "types": ["tourist_attraction"],
+            }
+        },
+        {
+            "placePrediction": {
+                "placeId": "ChIJsecond0000",
+                "structuredFormat": {"mainText": {"text": "Ella"}},
+            }
+        },
+        {"queryPrediction": {"text": {"text": "ella hotels"}}},
+    ]
+}
+PLACE = {
+    "id": PLACE_ID,
+    "displayName": {"text": "Ella Rock", "languageCode": "en"},
+    "formattedAddress": "Ella, Sri Lanka",
+    "location": {"latitude": 6.857, "longitude": 81.047},
+    "types": ["tourist_attraction"],
+    "googleMapsUri": "https://maps.google.com/?cid=1",
+}
+
+
+def rejected(status: int, reason: str, message: str = "secret detail") -> httpx.Response:
+    """Build an error in Google's documented format."""
+    details = [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": reason}]
+    error = {"code": status, "message": message, "status": "INVALID_ARGUMENT", "details": details}
+    return httpx.Response(status, json={"error": error})

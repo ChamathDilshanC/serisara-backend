@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.resources import lifespan
-from app.api.v1 import health, routes, trips
+from app.api.v1 import discover, health, places, routes, trips
 from app.core.config import Settings, get_settings
 from app.core.errors import PROBLEM_MEDIA_TYPE, register_error_handlers
 from app.core.logging import configure_logging
@@ -27,7 +27,7 @@ from app.core.middleware import (
 from app.core.security import TokenVerifier
 
 API_VERSION = "0.1.0"
-_ROUTERS = (health.router, routes.router, trips.router)
+_ROUTERS = (health.router, routes.router, places.router, discover.router, trips.router)
 
 
 class SerisaraAPI(FastAPI):

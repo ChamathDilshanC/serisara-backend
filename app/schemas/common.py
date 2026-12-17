@@ -11,7 +11,7 @@ Last Modified: 2026-12-17
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 # Sri Lanka lies within 5.92 to 9.84 N and 79.52 to 81.88 E. The margin of roughly 0.1
 # degrees keeps beaches, piers and slightly wrong GPS fixes valid.
@@ -19,6 +19,18 @@ Latitude = Annotated[float, Field(ge=5.8, le=10.0, allow_inf_nan=False, examples
 Longitude = Annotated[float, Field(ge=79.4, le=82.0, allow_inf_nan=False, examples=[79.8612])]
 DwellMinutes = Annotated[int, Field(ge=0, le=10_080, description="Planned time at the stop.")]
 Language = Literal["en", "si", "ta"]
+
+
+def _refuse_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("must not contain NUL characters")
+    return value
+
+
+# PostgreSQL cannot store NUL characters, so they must not reach it.
+Text = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1), AfterValidator(_refuse_nul)
+]
 
 
 class RequestModel(BaseModel):
