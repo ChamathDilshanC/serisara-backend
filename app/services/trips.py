@@ -58,6 +58,11 @@ class IdempotencyRecord(BaseModel):
     body_hash: str
 
 
+def idempotency_record_key(trip_id: uuid.UUID) -> str:
+    """Return the Redis key of the record about how a trip was created."""
+    return cache_key("idempotency", trip=str(trip_id))
+
+
 async def ensure_trip_owner(
     connection: Connection, trip_id: uuid.UUID, user: User, *, lock: bool = False
 ) -> None:
@@ -121,7 +126,7 @@ class TripService:
             return created, False
 
         trip_id = uuid.uuid5(_IDEMPOTENCY_NAMESPACE, f"{user.id}:{idempotency_key}")
-        record_key = cache_key("idempotency", trip=str(trip_id))
+        record_key = idempotency_record_key(trip_id)
         body_hash = hashlib.sha256(trip.model_dump_json().encode()).hexdigest()
         record = await self._cache.get(record_key, IdempotencyRecord)
         if record:

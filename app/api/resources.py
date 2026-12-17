@@ -24,6 +24,7 @@ from app.core.config import Settings
 from app.core.ratelimit import RateLimiter
 from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
+from app.services.account import AccountService
 from app.services.discover import DiscoverService
 from app.services.google import GoogleClient
 from app.services.offline import OfflineService
@@ -31,6 +32,7 @@ from app.services.places import PlacesService
 from app.services.routing.google_routes import GoogleRoutesProvider
 from app.services.routing.service import RoutingService
 from app.services.storage import StorageService
+from app.services.supabase_auth import SupabaseAuth
 from app.services.trips import TripService
 
 
@@ -49,6 +51,7 @@ class Resources:
     discover: DiscoverService
     trips: TripService
     offline: OfflineService
+    account: AccountService
 
 
 def build_resources(
@@ -57,6 +60,8 @@ def build_resources(
     """Assemble the clients and everything that is built on them."""
     guard = RedisGuard(redis, settings.redis_timeout_s)
     cache = Cache(guard)
+    rate_limiter = RateLimiter(guard, settings)
+    storage = StorageService(http, settings)
     google = GoogleClient(http, settings.google_maps_server_key)
     return Resources(
         settings=settings,
@@ -64,13 +69,14 @@ def build_resources(
         redis=redis,
         db=db,
         cache=cache,
-        rate_limiter=RateLimiter(guard, settings),
+        rate_limiter=rate_limiter,
         # ROUTING_PROVIDER accepts only "google" until another adapter exists.
         routing=RoutingService(GoogleRoutesProvider(google), settings),
         places=PlacesService(google),
         discover=DiscoverService(db, cache, settings),
         trips=TripService(db, cache),
-        offline=OfflineService(db, StorageService(http, settings)),
+        offline=OfflineService(db, storage),
+        account=AccountService(db, cache, rate_limiter, storage, SupabaseAuth(http, settings)),
     )
 
 

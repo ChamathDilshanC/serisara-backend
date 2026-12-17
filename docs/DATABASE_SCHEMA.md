@@ -24,7 +24,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | `trips` | `id`, `user_id`, `title`, `travel_mode`, `depart_at`, `options`, `is_public`, timestamps | `options` is a JSON object; mode is `DRIVE`, `TWO_WHEELER`, `BICYCLE` or `WALK` |
 | `trip_stops` | `id`, `trip_id`, `position`, `label`, `location`, `google_place_id`, `place_id`, `dwell_minutes`, `coords_source`, `coords_fetched_at` | Position 0 to 9, unique per trip. See [positions from Google](#positions-from-google) |
 | `offline_regions` | `id`, `name`, `bbox`, `places_count`, `version`, `status`, `updated_at` | Draft or published |
-| `api_usage` | `id`, `user_id`, `endpoint`, `provider_sku`, `units`, `created_at` | Kept without the user after account deletion |
+| `api_usage` | `id`, `user_id`, `endpoint`, `provider_sku`, `units`, `created_at` | Deleted with the account, not kept without the user |
 
 No table holds Google content except place IDs and the positions described next. The table `trip_routes` existed until migration `20261217140000` and was dropped, because Google's terms do not allow storing routes ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
 
@@ -91,6 +91,28 @@ All default privileges are revoked, then granted explicitly. The backend connect
 | `api_usage` | None | None | None |
 
 Storage: `place-photos` is publicly readable. `user-uploads` is private and has no policy yet, so only the service role can use it.
+
+## Deleting a user
+
+`DELETE /v1/me` and the web page delete rows in this order. The reasons are in [ADR 0003](ADR/0003-account-deletion.md).
+
+| Step | What | How |
+| --- | --- | --- |
+| 1 | Files in `user-uploads` owned by the user or in a folder named after the user ID | Storage API, which removes file and row |
+| 2 | `api_usage`, `favorites`, `reviews`, `place_tips`, `profiles`, `trips` | Explicit deletes in one transaction. `trip_stops` go with their trip |
+| 3 | `auth.users` with sessions, refresh tokens and sign-in methods | Auth admin API, then cascades inside `auth` |
+| 4 | `auth.audit_log_entries` about the user | Explicit delete, because the log keeps the email address |
+
+As a second safety net, every column that refers to a user also has a rule for the case that the auth user is removed in another way, for example in the dashboard:
+
+| Rule | Columns |
+| --- | --- |
+| `on delete cascade` | `profiles.id`, `favorites.user_id`, `reviews.user_id`, `place_tips.user_id`, `trips.user_id` |
+| `on delete set null` | `api_usage.user_id`, `places.created_by` |
+
+`places.created_by` names the admin who added a curated place. The place belongs to Serisara and stays.
+
+A new table with data of a user needs a delete in `app/db/queries/account.py` and a row in its test.
 
 ## Seed data
 

@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     rate_limit_discover_per_minute: int = Field(default=120, gt=0)
     rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)
+    rate_limit_deletion_codes_per_hour: int = Field(default=3, gt=0)
+    rate_limit_deletions_per_hour: int = Field(default=5, gt=0)
+    rate_limit_deletion_web_per_hour: int = Field(default=10, gt=0)
     rate_limit_global_per_minute: int = Field(default=2000, gt=0)
 
     # Seconds. Zero turns the cache off. It holds our own curated places only.

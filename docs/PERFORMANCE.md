@@ -36,10 +36,12 @@ Targets are goals. The measurements below come from one development machine, not
 | Place details | 60 per minute and 30 per day | Sign-in required | Allow |
 | Discover | 120 per minute | 60 per minute | Allow |
 | Writes (trips, reviews) | 60 per minute | Sign-in required | Allow |
+| Deletion codes | 3 per hour | 3 per hour and email address, 10 per hour and IP address | Refuse with 503 |
+| Deletion tries | 5 per hour | 5 per hour and email address, 10 per hour and IP address | Refuse with 503 |
 | Everything except health | 2,000 per minute in total | Included | As its group |
 
 - The daily values are **Proposed** for the free version 1. How they were chosen is in [staying within the free usage](#staying-within-googles-free-usage).
-- Minute limits are sliding windows. The daily and global limits are fixed windows; the day is a UTC day.
+- Minute and hour limits are sliding windows. The daily and global limits are fixed windows; the day is a UTC day.
 - The caller's own limits are checked before the global one, so one blocked caller cannot use up the shared budget.
 - The original design also listed anonymous limits for autocomplete and place details, but its endpoint table requires sign-in there. Sign-in wins, because these calls cost money.
 - The reason for the last column is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).

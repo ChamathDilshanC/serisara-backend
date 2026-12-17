@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Changed
 
+- Sign-in emails say that the code can also confirm an account deletion.
+- `api_usage` rows are deleted with the account instead of being kept without the user.
 - Daily limits per user for billed Google calls: 30 routes instead of 300, and new ones for autocomplete (150) and place details (30). They are proposed values for the free version 1 and can be set with `RATE_LIMIT_*_PER_DAY`.
 - Sign-in emails of the local Supabase carry a 6-digit code instead of a link, and the app's address `serisara://auth` is an allowed redirect.
 - Stops of a trip: `label` is optional for stops with a place, `lat` and `lng` can be null, and `place_name` and `coords_source` are new.
@@ -22,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- Account deletion: `POST /v1/me/deletion-code`, `DELETE /v1/me` and the web page `/account/delete` in English, Sinhala and Tamil. Removes files, all rows, Redis entries, the sign-in user and its audit log. See [ADR 0003](docs/ADR/0003-account-deletion.md).
 - `GET /v1/discover/places/{id}`: one curated place with photos, tips and rating.
 - Nearby places: `sort`, `hidden_gems_only`, and the fields `rating`, `reviews_count` and `visit_minutes`. Offline packs carry the same three fields.
 - Repository created with one bootstrap commit made directly on `main` (`chore: initialize repository`), because an empty repository has no branch to open a pull request against. Every later change goes through a task branch and pull request.

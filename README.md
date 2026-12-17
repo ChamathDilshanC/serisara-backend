@@ -54,7 +54,7 @@ Vercel configuration is in [vercel.json](vercel.json). Nothing is deployed yet; 
 
 ```text
 app/main.py        Application factory and entry point
-app/api/           Endpoints and shared clients
+app/api/           Endpoints, web pages for people and shared clients
 app/core/          Configuration, logging, errors, middleware, Redis client
 app/db/            Connection pool and SQL
 app/schemas/       Request and response models

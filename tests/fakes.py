@@ -12,6 +12,7 @@ Last Modified: 2026-12-17
 import asyncio
 import math
 from contextlib import asynccontextmanager
+from fnmatch import fnmatchcase
 from typing import Any
 
 from upstash_ratelimit import FixedWindow, SlidingWindow
@@ -60,6 +61,16 @@ class FakeRedis:
             return -1
         self.data[keys[0]] = current + rate
         return tokens - (current + rate + previous)
+
+    async def scan(self, cursor: int, *, match: str, count: int) -> tuple[int, list[str]]:
+        """Return an empty first page, as Redis may, so that callers must follow the cursor."""
+        await self._enter()
+        found = [key for key in self.data if fnmatchcase(key, match)]
+        return (1, []) if cursor == 0 else (0, found)
+
+    async def delete(self, *keys: str) -> int:
+        await self._enter()
+        return sum(self.data.pop(key, None) is not None for key in keys)
 
     async def close(self) -> None:
         return None
