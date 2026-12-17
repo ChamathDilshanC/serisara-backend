@@ -28,6 +28,8 @@ The cache module, key rules and lifetimes are **Implemented**. All rows are in u
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
 - Labels and arrival times are calculated after the cache, so they are always current. "No route" is cached as well, failures are not.
 - The matrix uses the two route lifetimes.
+- Idempotency keys for new trips are kept for 24 hours in the same store. Duplicates are prevented by the primary key, so this works during a Redis outage too.
+- Trips are not cached: they are private, cheap to read and must be current. Offline packs are cached by the app through `ETag` and `Cache-Control`.
 - Entries expire; nothing is invalidated by hand. Newly published places can take up to 10 minutes to appear nearby.
 
 ## Rate limits

@@ -13,9 +13,15 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import BaseModel, Field
 
-from app.schemas.common import Coordinate, DwellMinutes, Language, RequestModel
+from app.schemas.common import (
+    Coordinate,
+    DwellMinutes,
+    Language,
+    PlausibleDatetime,
+    RequestModel,
+)
 
 MAX_STOPS = 10
 
@@ -50,7 +56,7 @@ class ComputeRoutesRequest(RequestModel):
     destination: Coordinate
     stops: list[StopInput] = Field(default_factory=list, max_length=MAX_STOPS)
     travel_mode: TravelMode = TravelMode.DRIVE
-    departure_time: Literal["now"] | AwareDatetime = Field(
+    departure_time: Literal["now"] | PlausibleDatetime = Field(
         default="now", description='"now" or a future ISO 8601 time with an offset.'
     )
     traffic: bool = Field(
@@ -137,7 +143,7 @@ class MatrixRequest(RequestModel):
     origins: list[Coordinate] = Field(min_length=1, max_length=MAX_STOPS)
     destinations: list[Coordinate] = Field(min_length=1, max_length=MAX_STOPS)
     travel_mode: TravelMode = TravelMode.DRIVE
-    departure_time: Literal["now"] | AwareDatetime = "now"
+    departure_time: Literal["now"] | PlausibleDatetime = "now"
     traffic: bool = Field(default=False, description="Use live traffic. Costs more.")
 
 

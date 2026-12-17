@@ -15,15 +15,15 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | POST | `/v1/places/{id}/reviews` | User | Review a curated place | Implemented |
 | GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
 | GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
-| GET | `/v1/trips` | User | My trips, paginated | Proposed |
-| POST | `/v1/trips` | User | Create a trip with stops | Proposed |
-| GET | `/v1/trips/{id}` | Owner | Read a trip with its stops and last route | Proposed |
-| PATCH | `/v1/trips/{id}` | Owner | Change trip fields | Proposed |
-| DELETE | `/v1/trips/{id}` | Owner | Delete a trip | Proposed |
-| PUT | `/v1/trips/{id}/stops` | Owner | Replace the ordered stops | Proposed |
+| GET | `/v1/trips` | User | My trips, paginated | Implemented |
+| POST | `/v1/trips` | User | Create a trip with stops | Implemented |
+| GET | `/v1/trips/{id}` | Owner | Read a trip with its stops and last route | Implemented |
+| PATCH | `/v1/trips/{id}` | Owner | Change trip fields | Implemented |
+| DELETE | `/v1/trips/{id}` | Owner | Delete a trip | Implemented |
+| PUT | `/v1/trips/{id}/stops` | Owner | Replace the ordered stops | Implemented |
 | POST | `/v1/trips/{id}/route` | Owner | Compute and save the route | Implemented |
-| GET | `/v1/offline/regions` | User | Guide packs | Proposed |
-| GET | `/v1/offline/regions/{id}/bundle` | User | One pack's content | Proposed |
+| GET | `/v1/offline/regions` | User | Guide packs | Implemented |
+| GET | `/v1/offline/regions/{id}/bundle` | User | One pack's content | Implemented |
 
 ## Conventions
 
@@ -57,6 +57,7 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | Status | `type` | Meaning |
 | --- | --- | --- |
 | 400 | `bad_request` | The request cannot be interpreted |
+| 400 | `invalid_cursor` | Pagination cursor was altered |
 | 401 | `unauthorized` | Token missing or invalid |
 | 403 | `forbidden` | Signed in, but not allowed |
 | 404 | `not_found` | Unknown path, or the resource does not exist |
@@ -71,10 +72,12 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 422 | `departure_in_past` | Departure is more than 5 minutes ago |
 | 422 | `matrix_too_large` | Too many origin-destination pairs |
 | 422 | `invalid_polyline` | The route line cannot be decoded |
+| 422 | `idempotency_key_reused` | The key belongs to another request body |
+| 422 | `unknown_place` | A stop refers to a curated place that does not exist |
 | 429 | `rate_limited` | Limit reached; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
-| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `quota_exhausted` | A dependency is unavailable |
+| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `storage_unavailable`, `quota_exhausted` | A dependency is unavailable |
 
 ### Rate limits
 
@@ -89,11 +92,22 @@ Limited endpoints return these headers, on errors too:
 
 Wait for `Retry-After`; do not retry in a loop. The headers are missing if limits could not be checked. Limits per group are in [PERFORMANCE.md](PERFORMANCE.md#rate-limits).
 
-### Planned conventions (Proposed)
+### Pagination
 
-- **Pagination:** `?limit=20&cursor=<opaque>`; the response carries `next_cursor`.
-- **Idempotency:** `POST /v1/trips` accepts `Idempotency-Key`.
-- **Versioning:** breaking changes go to `/v2`.
+`GET /v1/trips` takes `limit` (1 to 50, default 20) and `cursor`. Pass the response's `next_cursor` unchanged to get the next page; it is null on the last one. Trips are sorted by last change, so a trip changed while you page moves to the front and can be missed. Reload the first page to see it. An altered cursor gets 400 `invalid_cursor`.
+
+### Idempotent creation
+
+Send a new UUID as `Idempotency-Key` (8 to 128 visible ASCII characters) with `POST /v1/trips`, and the same one with every retry. A retry returns the existing trip as it is now, with status 201 and `Idempotency-Replayed: true`.
+
+- The same key with a different body gets 422 `idempotency_key_reused`, for 24 hours.
+- If the trip was deleted in the meantime, a retry within 24 hours gets 409.
+- A failed request does not use up its key.
+- Never reuse a key for another trip, not even later: the key determines the trip's ID, so you would get the first trip back.
+
+### Versioning
+
+Breaking changes go to `/v2`.
 
 ## Health
 
@@ -257,6 +271,63 @@ Returns hidden gems in the order the route passes them, with the fields above pl
 
 ## Trips
 
+Only the owner can use these endpoints, also for public trips. `is_public` lets others read the trip through Supabase.
+
+### `POST /v1/trips`
+
+```json
+{
+  "title": "Hill country",
+  "travel_mode": "DRIVE",
+  "depart_at": "2027-01-05T08:00:00+05:30",
+  "options": {"avoid": {"tolls": false, "highways": false, "ferries": false}},
+  "is_public": false,
+  "stops": [
+    {"label": "Colombo", "lat": 6.9271, "lng": 79.8612},
+    {"label": "Kandy", "lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "dwell_minutes": 60}
+  ]
+}
+```
+
+Only `title` is required. At most 10 stops, origin and destination included. A stop may also carry `place_id`, the UUID of a curated place. Trip and stops are stored together or not at all. The answer is 201 with a `Location` header and the trip:
+
+```json
+{
+  "id": "<uuid>",
+  "title": "Hill country",
+  "travel_mode": "DRIVE",
+  "depart_at": "2027-01-05T02:30:00Z",
+  "options": {"avoid": {"tolls": false, "highways": false, "ferries": false}},
+  "is_public": false,
+  "stop_count": 2,
+  "created_at": "2026-12-17T02:30:00Z",
+  "updated_at": "2026-12-17T02:30:00Z",
+  "stops": [
+    {"id": "<uuid>", "position": 0, "label": "Colombo", "lat": 6.9271, "lng": 79.8612, "google_place_id": null, "place_id": null, "dwell_minutes": 0},
+    {"id": "<uuid>", "position": 1, "label": "Kandy", "lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "place_id": null, "dwell_minutes": 60}
+  ],
+  "route": null
+}
+```
+
+`route` is the last saved route with `provider`, `polyline`, `distance_m`, `duration_s`, `static_duration_s`, `legs` and `computed_at`. Its arrival times were valid when it was computed.
+
+### `GET /v1/trips` and `GET /v1/trips/{id}`
+
+The list returns `{"trips": [...], "next_cursor": null}` with the fields above except `stops` and `route`.
+
+### `PATCH /v1/trips/{id}`
+
+Send any of `title`, `travel_mode`, `depart_at`, `options`, `is_public`. Absent fields keep their value; only `depart_at` can be null. `options` is replaced as a whole. Changing the mode, departure or options removes the saved route.
+
+### `PUT /v1/trips/{id}/stops`
+
+Replaces all stops with `{"stops": [...]}` in travel order and removes the saved route. Stop IDs change.
+
+### `DELETE /v1/trips/{id}`
+
+Answers 204. Stops and route are deleted too.
+
 ### `POST /v1/trips/{id}/route`
 
 Has no body. Computes the route through the saved stops: the first is the origin, the last the destination. Stays at those two are ignored. The order is never changed and no alternatives are requested. Written steps are included, in the language of the `language` query parameter (default `en`).
@@ -264,3 +335,39 @@ Has no body. Computes the route through the saved stops: the first is the origin
 The response is the same as for `/v1/routes/compute`, with one route. It replaces the trip's earlier saved route; if anything fails, the earlier one is kept. A `depart_at` in the past is treated as now.
 
 It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka or unknown options, and 409 `conflict` if the trip changed during the calculation.
+
+## Offline packs
+
+A pack holds curated places, tips and photos of a region. It never contains map tiles.
+
+### `GET /v1/offline/regions`
+
+```json
+{"regions": [{"id": "<uuid>", "name": "Ella", "bbox": [80.95, 6.7, 81.15, 6.95], "places_count": 12, "version": 3, "updated_at": "2026-12-17T02:30:00Z"}]}
+```
+
+`bbox` is west, south, east, north.
+
+### `GET /v1/offline/regions/{id}/bundle`
+
+```json
+{
+  "region": {"id": "<uuid>", "name": "Ella", "bbox": [80.95, 6.7, 81.15, 6.95], "places_count": 12, "version": 3, "updated_at": "2026-12-17T02:30:00Z"},
+  "places": [
+    {
+      "id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0,
+      "district": "Badulla", "google_place_id": null, "is_hidden_gem": true,
+      "photos": [{"url": "https://<project>.supabase.co/storage/v1/object/sign/...", "credit": "Name"}],
+      "tips": [{"body": "Go early.", "lang": "en", "upvotes": 4}]
+    }
+  ],
+  "urls_expire_at": "2026-12-18T02:30:00Z"
+}
+```
+
+At most 500 places, 3 photos and 5 tips per place.
+
+1. Send the stored `ETag` as `If-None-Match`. On 304, keep the pack you have.
+2. On 200, download the photos before `urls_expire_at` (24 hours), then store the new `ETag`. If some photos failed, repeat the request **without** `If-None-Match` to get new links.
+
+The version rises when an administrator runs `refresh_offline_region`. Edited places reach devices only after that.
