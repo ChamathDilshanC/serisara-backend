@@ -1,6 +1,6 @@
 # Security
 
-**Status: Proposed** unless marked otherwise.
+Sections are **Proposed** unless marked otherwise.
 
 ## Authentication and authorization
 
@@ -14,15 +14,19 @@ Users sign in with Supabase Auth. The API verifies the bearer token against the 
 | Supabase service role key, database URL | Vercel environment variables |
 | Upstash REST token | Vercel environment variables |
 
-Rotate the Google key every 6 months. `.env.example` holds placeholders only. CI scans for committed secrets.
+Rotate the Google key every 6 months. `.env.example` holds placeholders only, and settings hide secrets when printed. CI scans the full Git history for committed secrets (**Implemented**).
 
 ## Input and transport
 
-Coordinates must be in Sri Lanka plus a margin; at most 10 stops; strings are capped; bodies are limited to 100 KB; CORS is closed by default; the server never fetches a URL supplied by a user.
+**Implemented:** bodies above 100 KB are rejected before parsing, including chunked ones. CORS is closed unless `CORS_ALLOW_ORIGINS` lists an origin. Validation errors never echo the rejected value. Unexpected errors return a generic message and a request ID, never a stack trace.
+
+**Proposed:** coordinates limited to Sri Lanka plus a margin, at most 10 stops, capped strings. The server never fetches a URL supplied by a user.
 
 ## Logging and privacy
 
-Never log tokens, keys, query strings, bodies or user coordinates. Trips are private by default.
+**Implemented:** logs are JSON lines with a request ID. The access log holds the method, route template, status and duration. It never holds the URL, query string, identifiers or body. A filter redacts fields with sensitive names as a safety net. Client-supplied request IDs are validated before they reach the logs.
+
+**Proposed:** trips are private by default.
 
 ## Google data
 
