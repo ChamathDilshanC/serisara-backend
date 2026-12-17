@@ -24,6 +24,7 @@ from app.core.middleware import (
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
 )
+from app.core.security import TokenVerifier
 
 API_VERSION = "0.1.0"
 _ROUTERS = (health.router,)
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.token_verifier = TokenVerifier(settings.supabase_base_url)
     register_error_handlers(app)
     # The middleware added last runs first.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
