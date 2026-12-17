@@ -58,7 +58,7 @@ Limiter keys in Redis contain the user ID, the IP address or a hash of an email 
 
 Autocomplete sends Google the user's position rounded to about 1 km, not the exact one.
 
-The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. **Open Question:** check the retention of Vercel's logs before launch.
+The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. Vercel keeps them for one hour on Hobby and one day on Pro ([limits](https://vercel.com/docs/logs/runtime#limits), read on 2026-12-17). The privacy policy says so.
 
 Trips are private unless the owner sets `is_public`.
 
@@ -71,4 +71,4 @@ Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains th
 **Implemented.** Google's terms, read on 2026-12-17, allow storing place IDs without a limit and positions for up to 30 days, and nothing else. The service therefore stores no routes, names, addresses or suggestions, and deletes positions from Google after 29 days. The rules and sources are in [ADR 0002](ADR/0002-google-maps-terms-compliance.md). A test calls every Google-backed endpoint and then searches all tables and Redis for the answers.
 
 - The platform's request logs are outside this rule's control. `GET /v1/discover/along-route` carries a route line in its URL, which Vercel may log. The first app version does not call it. **Open Question:** move the line to a request body before it is used.
-- **Open Question:** public terms of use and a privacy policy must exist before launch. Google requires them to refer to the [Google Maps End User Additional Terms](https://maps.google.com/help/terms_maps/) and the [Google Privacy Policy](https://policies.google.com/privacy).
+- **Implemented as drafts:** the [terms of use and the privacy policy](../legal/README.md), served at `/legal/terms` and `/legal/privacy`. As Google requires, they refer to the [Google Maps End User Additional Terms](https://maps.google.com/help/terms_maps/) and the [Google Privacy Policy](https://policies.google.com/privacy). The owner must review them before launch.

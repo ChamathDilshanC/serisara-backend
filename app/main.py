@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api.pages import account_deletion
+from app.api.pages import account_deletion, legal
 from app.api.resources import lifespan
 from app.api.v1 import discover, health, me, offline, places, routes, trips
 from app.core.config import Settings, get_settings
@@ -113,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in _ROUTERS:
         app.include_router(router, prefix="/v1")
     app.include_router(account_deletion.router)
+    app.include_router(legal.router)
     return app
 
 

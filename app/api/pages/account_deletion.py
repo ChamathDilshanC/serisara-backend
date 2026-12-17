@@ -122,7 +122,8 @@ def _email_step(language: Language, *, error: str | None = None, status: int = 2
 <p class="hint" id="email-hint">{escape(text["email_hint"])}</p>
 <input type="email" id="email" name="email" required maxlength="254" autocomplete="email"
  aria-describedby="email-hint{" error" if error else ""}">
-<button>{escape(text["send_code"])}</button></form>"""
+<button>{escape(text["send_code"])}</button></form>
+<p><a class="step" href="/legal/privacy?lang={language}">{escape(text["privacy"])}</a></p>"""
     return _page(language, _title(text, error), body, status=status, has_switch=True)
 
 

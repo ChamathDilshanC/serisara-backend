@@ -59,6 +59,7 @@ app/core/          Configuration, logging, errors, middleware, Redis client
 app/db/            Connection pool and SQL
 app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
+legal/             Drafts of the terms of use and the privacy policy
 scripts/           OpenAPI export, manual Google smoke test
 supabase/          Migrations, seed and local configuration
 tests/             Unit, API, database, Redis and load tests
@@ -77,6 +78,7 @@ compose.yaml       Local Redis
 | [Testing strategy](docs/TESTING_STRATEGY.md) | What is tested and how |
 | [Coding standards](docs/CODING_STANDARDS.md) | Conventions |
 | [Quality gates](docs/QUALITY_GATES.md) | Commands and thresholds |
+| [Terms and privacy policy](legal/README.md) | Drafts, and what the owner has to do before publishing them |
 
 Product and system-level documents are in the [main repository](https://github.com/ChamathDilshanC/serisara/tree/main/docs).
 

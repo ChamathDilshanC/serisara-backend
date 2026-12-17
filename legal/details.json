@@ -1,0 +1,9 @@
+{
+  "values": {
+    "LEGAL_NAME": null,
+    "CONTACT_EMAIL": null,
+    "COUNTRY_OF_RESIDENCE": null,
+    "EFFECTIVE_DATE": null
+  },
+  "is_reviewed": { "en": false, "si": false, "ta": false }
+}
