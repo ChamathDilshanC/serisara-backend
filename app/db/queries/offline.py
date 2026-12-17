@@ -51,13 +51,17 @@ async def fetch_region_places(
     return await connection.fetch(
         """
         select p.id, p.name, p.description, c.slug as category, p.district, p.google_place_id,
-          p.is_hidden_gem,
+          p.is_hidden_gem, p.visit_minutes, reviewed.rating, reviewed.reviews_count,
           extensions.st_y(p.location::extensions.geometry) as lat,
           extensions.st_x(p.location::extensions.geometry) as lng,
           photos.items::text as photos, tips.items::text as tips
         from public.offline_regions r
         join public.places p on extensions.st_intersects(p.location, r.bbox)
         join public.categories c on c.id = p.category_id
+        cross join lateral (
+          select round(avg(rating), 1)::float8 as rating, count(*)::int as reviews_count
+          from public.reviews where place_id = p.id
+        ) reviewed
         cross join lateral (
           select coalesce(jsonb_agg(to_jsonb(ph)), '[]') as items from (
             select storage_path, credit from public.place_photos

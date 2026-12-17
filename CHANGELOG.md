@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- `GET /v1/discover/places/{id}`: one curated place with photos, tips and rating.
+- Nearby places: `sort`, `hidden_gems_only`, and the fields `rating`, `reviews_count` and `visit_minutes`. Offline packs carry the same three fields.
 - Repository created with one bootstrap commit made directly on `main` (`chore: initialize repository`), because an empty repository has no branch to open a pull request against. Every later change goes through a task branch and pull request.
 - Backend governance and service documentation.
 - Service foundation: typed settings that fail fast, JSON logs with request IDs, RFC 9457 errors, 100 KB body limit, CORS closed by default, liveness and readiness endpoints.

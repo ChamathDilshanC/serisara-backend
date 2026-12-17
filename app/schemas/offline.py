@@ -61,6 +61,9 @@ class OfflinePlace(BaseModel):
     district: str | None
     google_place_id: str | None
     is_hidden_gem: bool
+    visit_minutes: int | None = Field(description="Suggested time for a visit.")
+    rating: float | None = Field(description="Average of our own reviews when the pack was made.")
+    reviews_count: int
     photos: list[OfflinePhoto] = Field(description="At most 3.")
     tips: list[OfflineTip] = Field(description="At most 5, the most upvoted first.")
 

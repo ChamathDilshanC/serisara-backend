@@ -303,6 +303,9 @@ async def test_offline_pack_has_only_own_content(api, sandbox, owner, google):
         "district",
         "google_place_id",
         "is_hidden_gem",
+        "visit_minutes",
+        "rating",
+        "reviews_count",
         "photos",
         "tips",
     }

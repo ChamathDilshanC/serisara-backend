@@ -16,7 +16,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | --- | --- | --- |
 | `profiles` | `id` (the auth user), `display_name`, `avatar_url`, `locale`, timestamps | Created by a trigger on sign-up; `locale` is `en`, `si` or `ta` |
 | `categories` | `id`, `slug`, `name_en`, `name_si`, `name_ta`, `icon` | Unique slug; all three languages required |
-| `places` | `id`, `name`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `status`, `created_by`, timestamps | `status` is `draft` or `published`; unique Google ID |
+| `places` | `id`, `name`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `status` is `draft` or `published`; unique Google ID |
 | `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `created_at` | Files live in the `place-photos` bucket |
 | `place_tips` | `id`, `place_id`, `user_id`, `body`, `lang`, `upvotes`, `created_at` | Authors cannot set `upvotes` |
 | `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
@@ -67,7 +67,7 @@ order by start_time desc limit 5;
 
 | Function | Purpose |
 | --- | --- |
-| `nearby_places(lat, lng, radius_m, category)` | Published places around a point, nearest first. Radius capped at 50 km, 50 rows |
+| `nearby_places(lat, lng, radius_m, category, sort, hidden_gems_only)` | Published places around a point with their rating, by distance, popularity or date. Radius capped at 50 km, 50 rows |
 | `places_along_route(encoded_polyline, buffer_m)` | The 50 published hidden gems closest to a route, in travel order. Buffer capped at 20 km |
 | `refresh_offline_region(region_id)` | Admins: recount places and raise the version |
 | `purge_google_coordinates()` | Clears expired Google positions. Only the scheduled job and the backend role may run it |
@@ -114,6 +114,14 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run
 ## Rollback
 
 Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. They were run on a local database on 2026-12-17.
+
+**`20261217160000_place_details`**: then repeat the function and its grants from the two older migrations.
+
+```sql
+drop function public.nearby_places(
+  double precision, double precision, integer, text, text, boolean);
+alter table public.places drop column visit_minutes;
+```
 
 **`20261217140000_google_terms_compliance`**: the dropped routes cannot be restored and do not need to be: compute them again. Rolling back deletes stops whose position has expired and **breaks Google's terms** if the earlier code stores routes again, so fix forward instead.
 
