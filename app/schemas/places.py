@@ -11,6 +11,7 @@ Last Modified: 2026-12-17
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -48,8 +49,16 @@ class PlaceDetails(BaseModel):
     maps_url: str | None
 
 
-class DiscoveredPlace(BaseModel):
-    """A curated place."""
+class PlaceSort(StrEnum):
+    """Order of nearby places. Popular means most reviews, then best rating."""
+
+    DISTANCE = "distance"
+    POPULAR = "popular"
+    LATEST = "latest"
+
+
+class CuratedPlace(BaseModel):
+    """What every answer about a place from our own database contains."""
 
     id: uuid.UUID
     name: str
@@ -60,14 +69,52 @@ class DiscoveredPlace(BaseModel):
     district: str | None
     google_place_id: str | None
     is_hidden_gem: bool
+
+
+class DiscoveredPlace(CuratedPlace):
+    """A curated place in a list."""
+
     photo_url: str | None
     distance_m: int = Field(description="Straight-line distance.")
 
 
-class NearbyResponse(BaseModel):
-    """At most 50 places, the nearest first."""
+class NearbyPlace(DiscoveredPlace):
+    """A curated place near a point."""
 
-    places: list[DiscoveredPlace]
+    visit_minutes: int | None = Field(description="Suggested time for a visit.")
+    rating: float | None = Field(description="Average of our own reviews. Null without reviews.")
+    reviews_count: int
+
+
+class NearbyResponse(BaseModel):
+    """At most 50 places in the requested order."""
+
+    places: list[NearbyPlace]
+
+
+class PlacePhoto(BaseModel):
+    """A photo of a curated place."""
+
+    url: str
+    credit: str | None
+
+
+class PlaceTip(BaseModel):
+    """A tip from a traveller."""
+
+    body: str
+    lang: str
+    upvotes: int
+
+
+class CuratedPlaceDetails(CuratedPlace):
+    """Everything about one curated place."""
+
+    visit_minutes: int | None = Field(description="Suggested time for a visit.")
+    rating: float | None = Field(description="Average of our own reviews. Null without reviews.")
+    reviews_count: int
+    photos: list[PlacePhoto] = Field(description="At most 10, the oldest first.")
+    tips: list[PlaceTip] = Field(description="At most 20, the most upvoted first.")
 
 
 class RoutePlace(DiscoveredPlace):

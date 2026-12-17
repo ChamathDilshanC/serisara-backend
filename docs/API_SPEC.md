@@ -14,6 +14,7 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | GET | `/v1/places/{google_place_id}` | User | Place details | Implemented |
 | POST | `/v1/places/{id}/reviews` | User | Review a curated place | Implemented |
 | GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
+| GET | `/v1/discover/places/{id}` | Optional | One curated place with photos, tips and rating | Implemented |
 | GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
 | GET | `/v1/trips` | User | My trips, paginated | Implemented |
 | POST | `/v1/trips` | User | Create a trip with stops | Implemented |
@@ -198,7 +199,7 @@ There are one to three routes, the fastest first.
 A route has one label. If the calmest route is also the shortcut, `less_traffic` is not given to a worse one.
 
 - `traffic_delay_s` is `duration_s` minus `static_duration_s`, never below 0.
-- `eta` is the arrival at the end of a leg in Asia/Colombo time: departure, plus the legs so far, plus `dwell_minutes` of earlier stops. 
+- `eta` is the arrival at the end of a leg in Asia/Colombo time: departure, plus the legs so far, plus `dwell_minutes` of earlier stops.
 - `duration_s` is driving time only and excludes stays.
 - `stop_order` lists indexes into the request's `stops` in travel order; `legs` follow that order.
 - `traffic_segments` use indexes into the decoded polyline.
@@ -259,19 +260,30 @@ Curated places only, at most 50 per response. Works without sign-in, with lower 
 
 ### `GET /v1/discover/nearby`
 
-Needs `lat` and `lng`. Optional: `radius_m` from 100 to 50,000 (default 10,000) and `category`, a slug such as `waterfall`. An unknown category gives an empty list.
+Needs `lat` and `lng`. Optional:
+
+| Parameter | Rule |
+| --- | --- |
+| `radius_m` | 100 to 50,000, default 10,000 |
+| `category` | A slug such as `waterfall`. An unknown one gives an empty list |
+| `sort` | `distance` (default), `popular` (most reviews, then best rating) or `latest` |
+| `hidden_gems_only` | Default false |
 
 ```json
-{"places": [{"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 80.5, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820}]}
+{"places": [{"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 80.5, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}]}
 ```
 
-Nearest first. `distance_m` is a straight line.
+`distance_m` is a straight line. `rating` is the average of our own reviews, and null without reviews. `visit_minutes` is the suggested time for a visit and can be null.
+
+### `GET /v1/discover/places/{id}`
+
+Here `{id}` is the UUID of a curated place. The answer has the fields of a nearby place without `distance_m` and `photo_url`, plus up to 10 `photos` (`url`, `credit`) and 20 `tips` (`body`, `lang`, `upvotes`). A draft gets 404 `place_not_found`.
 
 ### `GET /v1/discover/along-route`
 
 Needs `polyline`, the URL-encoded line of a route (precision 5, at most 8,000 characters). Simplify longer lines first. Optional: `buffer_m` from 100 to 20,000 (default 2,000).
 
-Returns hidden gems in the order the route passes them, with the fields above plus `route_fraction` from 0 (start) to 1 (end). If more than 50 match, the closest 50 are returned.
+Returns hidden gems in the order the route passes them, with the fields of a nearby place except `visit_minutes`, `rating` and `reviews_count`, plus `route_fraction` from 0 (start) to 1 (end). If more than 50 match, the closest 50 are returned.
 
 ## Trips
 
@@ -377,7 +389,7 @@ A pack holds Serisara's own places, tips and photos of a region. It never contai
   "places": [
     {
       "id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0,
-      "district": "Badulla", "google_place_id": null, "is_hidden_gem": true,
+      "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2,
       "photos": [{"url": "https://<project>.supabase.co/storage/v1/object/sign/...", "credit": "Name"}],
       "tips": [{"body": "Go early.", "lang": "en", "upvotes": 4}]
     }

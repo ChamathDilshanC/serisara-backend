@@ -20,6 +20,12 @@ uv run uvicorn app.main:app --reload
 
 The values in `.env.example` match these local services. Only the Google key and the Supabase service role key (`npx supabase status`) are left to fill in.
 
+The seeded places are drafts with unverified positions, so the API hides them. To see something in a local app, publish them in your local database:
+
+```bash
+docker exec supabase_db_serisara psql -U postgres -c "update public.places set status = 'published'; update public.offline_regions set status = 'published'"
+```
+
 Open <http://localhost:8000/docs>. The service refuses to start if a required variable is missing. It starts without a database or Redis, and `/v1/health/ready` then reports what is unavailable.
 
 ## Configuration

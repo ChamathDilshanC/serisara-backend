@@ -22,15 +22,58 @@ _COLUMNS = """
 
 
 async def fetch_nearby(
-    connection: Connection, lat: float, lng: float, radius_m: int, category: str | None
+    connection: Connection,
+    lat: float,
+    lng: float,
+    radius_m: int,
+    category: str | None,
+    sort: str,
+    hidden_gems_only: bool,
 ) -> list[asyncpg.Record]:
-    """Return at most 50 places around a point, nearest first."""
+    """Return at most 50 places around a point in the given order."""
     return await connection.fetch(
-        f"select {_COLUMNS} from public.nearby_places($1, $2, $3, $4)",  # noqa: S608  # constant
+        f"select {_COLUMNS}, visit_minutes, rating, reviews_count "  # noqa: S608  # constant
+        "from public.nearby_places($1, $2, $3, $4, $5, $6)",
         lat,
         lng,
         radius_m,
         category,
+        sort,
+        hidden_gems_only,
+    )
+
+
+async def fetch_place(connection: Connection, place_id: uuid.UUID) -> asyncpg.Record | None:
+    """Return one published place. Photos and tips are JSON arrays."""
+    return await connection.fetchrow(
+        """
+        select p.id, p.name, p.description, c.slug as category, p.district, p.google_place_id,
+          p.is_hidden_gem, p.visit_minutes,
+          extensions.st_y(p.location::extensions.geometry) as lat,
+          extensions.st_x(p.location::extensions.geometry) as lng,
+          reviewed.rating, reviewed.reviews_count,
+          photos.items::text as photos, tips.items::text as tips
+        from public.places p
+        join public.categories c on c.id = p.category_id
+        cross join lateral (
+          select round(avg(rating), 1)::float8 as rating, count(*)::int as reviews_count
+          from public.reviews where place_id = p.id
+        ) reviewed
+        cross join lateral (
+          select coalesce(jsonb_agg(to_jsonb(ph)), '[]') as items from (
+            select storage_path, credit from public.place_photos
+            where place_id = p.id order by created_at limit 10
+          ) ph
+        ) photos
+        cross join lateral (
+          select coalesce(jsonb_agg(to_jsonb(t)), '[]') as items from (
+            select body, lang, upvotes from public.place_tips
+            where place_id = p.id order by upvotes desc, created_at limit 20
+          ) t
+        ) tips
+        where p.id = $1 and p.status = 'published'
+        """,
+        place_id,
     )
 
 

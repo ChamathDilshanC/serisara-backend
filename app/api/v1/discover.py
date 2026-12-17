@@ -9,6 +9,7 @@ Created: 2026-12-17
 Last Modified: 2026-12-17
 """
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -17,7 +18,12 @@ from app.api.resources import ResourcesDep
 from app.core.errors import problems
 from app.core.ratelimit import Group, rate_limit
 from app.schemas.common import Latitude, Longitude
-from app.schemas.places import AlongRouteResponse, NearbyResponse
+from app.schemas.places import (
+    AlongRouteResponse,
+    CuratedPlaceDetails,
+    NearbyResponse,
+    PlaceSort,
+)
 
 router = APIRouter(
     prefix="/discover",
@@ -34,9 +40,19 @@ async def nearby(
     lng: Annotated[Longitude, Query()],
     radius_m: Annotated[int, Query(ge=100, le=50_000)] = 10_000,
     category: Annotated[str | None, Query(pattern=r"^[a-z][a-z0-9-]{0,39}$")] = None,
+    sort: PlaceSort = PlaceSort.DISTANCE,
+    hidden_gems_only: bool = False,
 ) -> NearbyResponse:
-    """Return published places, the nearest first. An unknown category matches nothing."""
-    return await resources.discover.nearby(lat, lng, radius_m, category)
+    """Return published places within a radius. An unknown category matches nothing."""
+    return await resources.discover.nearby(
+        lat, lng, radius_m, category, sort=sort, hidden_gems_only=hidden_gems_only
+    )
+
+
+@router.get("/places/{place_id}", summary="Read a curated place", responses=problems(404))
+async def curated_place(place_id: uuid.UUID, resources: ResourcesDep) -> CuratedPlaceDetails:
+    """Return one published place with its photos, tips and average rating."""
+    return await resources.discover.place(place_id)
 
 
 @router.get("/along-route", summary="Find hidden gems along a route")

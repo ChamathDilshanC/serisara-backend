@@ -9,6 +9,7 @@ Created: 2026-12-17
 Last Modified: 2026-12-17
 """
 
+import json
 import uuid
 from urllib.parse import quote
 
@@ -22,8 +23,10 @@ from app.db.pool import Database
 from app.db.queries import places as queries
 from app.schemas.places import (
     AlongRouteResponse,
-    DiscoveredPlace,
+    CuratedPlaceDetails,
+    NearbyPlace,
     NearbyResponse,
+    PlaceSort,
     Review,
     ReviewInput,
     RoutePlace,
@@ -43,18 +46,53 @@ class DiscoverService:
         self._photo_base = settings.supabase_base_url + _PHOTO_PATH
 
     async def nearby(
-        self, lat: float, lng: float, radius_m: int, category: str | None
+        self,
+        lat: float,
+        lng: float,
+        radius_m: int,
+        category: str | None,
+        *,
+        sort: PlaceSort,
+        hidden_gems_only: bool,
     ) -> NearbyResponse:
         """Return published places around a point."""
         lat, lng = round_coordinate(lat), round_coordinate(lng)
-        key = cache_key("nearby", lat=lat, lng=lng, radius=radius_m, category=category)
+        key = cache_key(
+            "nearby",
+            lat=lat,
+            lng=lng,
+            radius=radius_m,
+            category=category,
+            sort=sort,
+            gems=hidden_gems_only,
+        )
         if cached := await self._cache.get(key, NearbyResponse):
             return cached
         async with self._db.transaction(readonly=True) as connection:
-            rows = await queries.fetch_nearby(connection, lat, lng, radius_m, category)
-        result = NearbyResponse(places=[DiscoveredPlace(**self._fields(row)) for row in rows])
+            rows = await queries.fetch_nearby(
+                connection, lat, lng, radius_m, category, sort, hidden_gems_only
+            )
+        result = NearbyResponse(places=[NearbyPlace(**self._fields(row)) for row in rows])
         await self._cache.set(key, result, self._ttl_s)
         return result
+
+    async def place(self, place_id: uuid.UUID) -> CuratedPlaceDetails:
+        """Return one published place with photos, tips and rating.
+
+        Raises:
+            NotFoundError: If the place does not exist or is not published.
+        """
+        async with self._db.transaction(readonly=True) as connection:
+            row = await queries.fetch_place(connection, place_id)
+        if row is None:
+            raise NotFoundError("This place does not exist.", code="place_not_found")
+        photos = [
+            {"url": self._photo_url(photo["storage_path"]), "credit": photo["credit"]}
+            for photo in json.loads(row["photos"])
+        ]
+        return CuratedPlaceDetails.model_validate(
+            {**row, "photos": photos, "tips": json.loads(row["tips"])}
+        )
 
     async def along_route(self, encoded_polyline: str, buffer_m: int) -> AlongRouteResponse:
         """Return published hidden gems close to a route line.
@@ -95,8 +133,11 @@ class DiscoverService:
     def _fields(self, row: asyncpg.Record) -> dict[str, object]:
         fields = dict(row)
         path = fields.pop("photo_path")
-        fields["photo_url"] = self._photo_base + quote(path) if path else None
+        fields["photo_url"] = self._photo_url(path) if path else None
         return fields
+
+    def _photo_url(self, path: str) -> str:
+        return self._photo_base + quote(path)
 
 
 def _check_polyline(encoded: str) -> None:
