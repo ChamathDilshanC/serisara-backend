@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.resources import lifespan
 from app.api.v1 import discover, health, offline, places, routes, trips
@@ -24,9 +25,14 @@ from app.core.middleware import (
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
 )
+from app.core.reporting import create_error_reporter
 from app.core.security import TokenVerifier
 
 API_VERSION = "0.1.0"
+# Smaller answers fit into one network packet anyway.
+_GZIP_MIN_BYTES = 1024
+# Nearly the size of level 9 for much less CPU time.
+_GZIP_LEVEL = 5
 _ROUTERS = (
     health.router,
     routes.router,
@@ -100,7 +106,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "Idempotency-Replayed",
             ],
         )
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=_GZIP_MIN_BYTES, compresslevel=_GZIP_LEVEL)
+    app.add_middleware(RequestContextMiddleware, report=create_error_reporter(settings))
     for router in _ROUTERS:
         app.include_router(router, prefix="/v1")
     return app

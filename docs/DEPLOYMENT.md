@@ -29,7 +29,8 @@ These steps need your accounts. Do them once per environment, staging first.
 2. **Upstash:** create a regional Redis database in Singapore.
 3. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set a daily quota per API and budget alerts **before** the key is used.
 4. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.
-5. Check `/v1/health/ready`, sign in with a test user and compute one route.
+5. **Sentry** (optional): create a project, set `SENTRY_DSN`, and create alerts. Provider quota problems are logged as `provider.quota_exhausted`, not reported to Sentry; use Google's own quota alerts for them.
+6. Check `/v1/health/ready`, sign in with a test user and compute one route.
 
 ## Release and rollback
 

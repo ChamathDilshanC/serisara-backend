@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from app.core.logging import get_logger
+from app.core.metrics import count
 from app.core.redis import RedisGuard, RedisUnavailableError
 
 logger = get_logger(__name__)
@@ -50,6 +51,11 @@ class Cache:
 
     async def get[M: BaseModel](self, key: str, model: type[M]) -> M | None:
         """Return the cached model, or None on a miss, an outage or an outdated entry."""
+        value = await self._read(key, model)
+        count("cache_misses" if value is None else "cache_hits")
+        return value
+
+    async def _read[M: BaseModel](self, key: str, model: type[M]) -> M | None:
         try:
             raw = await self._guard.run(lambda: self._guard.client.get(key))
         except RedisUnavailableError:

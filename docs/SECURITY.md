@@ -51,6 +51,8 @@ Trips are private unless the owner sets `is_public`.
 
 Photo links in offline packs are signed with the service role key on the server and expire after 24 hours. The `place-photos` bucket is public, so the signature protects nothing today; it keeps the contract stable if the bucket becomes private.
 
+Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains the error type, the stack trace with source lines, the request ID and the route template. Messages, variables, URLs, headers, bodies and user data are left out, and a test checks this. Delivery to a real Sentry project is **not verified**.
+
 ## Google data
 
 Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. `POST /v1/trips/{id}/route` also stores a route line and durations with the trip until it is replaced or deleted. The caches and saved routes therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime is a setting, and zero turns that cache off.

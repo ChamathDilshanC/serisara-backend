@@ -19,5 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - A manual smoke script for real Google requests.
 - Trips: create with idempotency keys, list with cursor pagination, read, change, replace stops and delete.
 - Offline guide packs with signed photo links, `ETag` and 304 answers.
+- Error reports to Sentry if a DSN is set, without user data; request counters for cache, provider and rate limits in the access log; gzip for larger answers.
+- A k6 load test with a stubbed map provider, and the first measurements.
 - Local Redis with an Upstash-compatible proxy (`compose.yaml`).
 - Database tests for constraints, access rules and geographic functions, run in CI on a fresh database.
