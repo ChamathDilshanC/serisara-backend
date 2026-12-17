@@ -1,0 +1,195 @@
+"""
+Module: ratelimit.py
+
+Description:
+    Rate limits shared by all instances through Redis. Endpoints declare a group;
+    this module decides which windows apply and what happens when Redis is down.
+
+Author: ChamathDilshanC
+Created: 2026-12-17
+Last Modified: 2026-12-17
+"""
+
+import ipaddress
+import math
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from enum import StrEnum
+
+from fastapi import Request
+from upstash_ratelimit import FixedWindow, SlidingWindow
+from upstash_ratelimit.asyncio import Ratelimit
+from upstash_ratelimit.limiter import Response as LimitResult
+
+from app.core.config import Settings
+from app.core.errors import RateLimitedError, ServiceUnavailableError
+from app.core.logging import get_logger
+from app.core.redis import RedisGuard, RedisUnavailableError
+from app.core.security import CurrentUser, OptionalUser, User
+
+logger = get_logger(__name__)
+
+_MINUTE_S = 60
+_DAY_S = 86_400
+
+
+class Group(StrEnum):
+    """Endpoint groups with their own limits. ``DEFAULT`` has only the global limit."""
+
+    ROUTES = "routes"
+    AUTOCOMPLETE = "autocomplete"
+    PLACE_DETAILS = "place-details"
+    DISCOVER = "discover"
+    WRITES = "writes"
+    DEFAULT = "default"
+
+
+@dataclass(frozen=True, slots=True)
+class Policy:
+    """Limits of one group."""
+
+    signed_in: tuple[Ratelimit, ...]
+    anonymous: tuple[Ratelimit, ...] = ()
+    # Paid calls must not run without a working limit; everything else should stay up.
+    fail_closed: bool = False
+
+
+class RateLimiter:
+    """Applies the limits of a group, then the global limit that protects the budget."""
+
+    def __init__(self, guard: RedisGuard, settings: Settings) -> None:
+        """Build the limiters from settings."""
+        self._guard = guard
+
+        def per_minute(name: str, limit: int) -> Ratelimit:
+            return Ratelimit(guard.client, SlidingWindow(limit, _MINUTE_S), prefix=f"rl:{name}")
+
+        self._policies = {
+            Group.ROUTES: Policy(
+                signed_in=(
+                    per_minute("routes", settings.rate_limit_routes_per_minute),
+                    Ratelimit(
+                        guard.client,
+                        FixedWindow(settings.rate_limit_routes_per_day, _DAY_S),
+                        prefix="rl:routes-day",
+                    ),
+                ),
+                fail_closed=True,
+            ),
+            Group.AUTOCOMPLETE: Policy(
+                (per_minute("autocomplete", settings.rate_limit_autocomplete_per_minute),)
+            ),
+            Group.PLACE_DETAILS: Policy(
+                (per_minute("place-details", settings.rate_limit_place_details_per_minute),)
+            ),
+            Group.DISCOVER: Policy(
+                (per_minute("discover", settings.rate_limit_discover_per_minute),),
+                (per_minute("discover", settings.rate_limit_discover_anonymous_per_minute),),
+            ),
+            Group.WRITES: Policy((per_minute("writes", settings.rate_limit_writes_per_minute),)),
+            Group.DEFAULT: Policy(()),
+        }
+        self._global = Ratelimit(
+            guard.client, FixedWindow(settings.rate_limit_global_per_minute, _MINUTE_S), "rl:global"
+        )
+
+    async def check(self, group: Group, user: User | None, ip: str) -> dict[str, str]:
+        """Count one request and return the ``RateLimit-*`` headers for the response.
+
+        The caller's own limits are checked before the global one, so a blocked caller
+        cannot use up the shared budget.
+
+        Raises:
+            RateLimitedError: If a limit is reached.
+            ServiceUnavailableError: If Redis is down and the group fails closed.
+        """
+        policy = self._policies[group]
+        limits = policy.signed_in if user else policy.anonymous
+        identity = str(user.id) if user else ip
+        tightest: LimitResult | None = None
+        try:
+            for limit in limits:
+                result = await self._count(limit, identity)
+                if not result.allowed:
+                    raise _rejected(group, "caller", result)
+                if tightest is None or result.remaining < tightest.remaining:
+                    tightest = result
+            shared = await self._count(self._global, "all")
+            if not shared.allowed:
+                raise _rejected(group, "global", shared)
+        except RedisUnavailableError:
+            logger.warning("rate_limit.unavailable", group=group, fail_closed=policy.fail_closed)
+            if policy.fail_closed:
+                raise ServiceUnavailableError(
+                    "Routing is paused because usage limits cannot be checked. Try again shortly.",
+                    code="rate_limiter_unavailable",
+                    headers={"Retry-After": "10"},
+                ) from None
+        return _headers(tightest) if tightest else {}
+
+    async def _count(self, limit: Ratelimit, identity: str) -> LimitResult:
+        return await self._guard.run(lambda: limit.limit(identity))
+
+
+def _seconds_until(reset: float) -> int:
+    return max(1, math.ceil(reset - time.time()))
+
+
+def _headers(result: LimitResult) -> dict[str, str]:
+    return {
+        "RateLimit-Limit": str(result.limit),
+        "RateLimit-Remaining": str(result.remaining),
+        "RateLimit-Reset": str(_seconds_until(result.reset)),
+    }
+
+
+def _rejected(group: Group, scope: str, result: LimitResult) -> RateLimitedError:
+    logger.info("rate_limit.rejected", group=group, scope=scope)
+    seconds = _seconds_until(result.reset)
+    return RateLimitedError(
+        f"Try again in {seconds} seconds.",
+        headers={**_headers(result), "Retry-After": str(seconds)},
+    )
+
+
+def client_ip(request: Request, *, behind_vercel: bool) -> str:
+    """Return the caller's address for anonymous limits.
+
+    Forwarded headers can be forged by anyone who reaches the server directly, so they are
+    read only on Vercel, whose proxy overwrites them. IPv6 callers are grouped by /64,
+    because one customer usually controls that whole range.
+    """
+    peer = request.client.host if request.client else ""
+    if behind_vercel:
+        forwarded = request.headers.get("x-vercel-forwarded-for", "")
+        peer = forwarded.split(",")[0].strip() or peer
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return "unknown"
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False).network_address)
+    return str(address)
+
+
+def rate_limit(group: Group) -> Callable[..., Awaitable[None]]:
+    """Create the dependency that limits an endpoint.
+
+    Only discovery is open to anonymous callers. Every other group requires sign-in
+    first, so a missing token is answered with 401 and not with a limit.
+    """
+
+    async def check(request: Request, user: User | None) -> None:
+        state = request.app.state
+        ip = client_ip(request, behind_vercel=state.settings.vercel)
+        # The middleware adds these to the response, including error responses.
+        request.state.response_headers = await state.rate_limiter.check(group, user, ip)
+
+    async def for_anyone(request: Request, user: OptionalUser) -> None:
+        await check(request, user)
+
+    async def for_users(request: Request, user: CurrentUser) -> None:
+        await check(request, user)
+
+    return for_anyone if group is Group.DISCOVER else for_users

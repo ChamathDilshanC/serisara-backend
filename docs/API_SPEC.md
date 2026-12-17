@@ -67,12 +67,24 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 429 | `rate_limited` | Limit reached; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
-| 503 | `auth_unavailable`, `database_unavailable`, `service_unavailable`, `quota_exhausted` | A dependency is unavailable |
+| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `quota_exhausted` | A dependency is unavailable |
+
+### Rate limits
+
+Limited endpoints return these headers, on errors too:
+
+| Header | Meaning |
+| --- | --- |
+| `RateLimit-Limit` | Requests allowed in the window closest to its limit |
+| `RateLimit-Remaining` | Requests left in that window |
+| `RateLimit-Reset` | Seconds until that window resets |
+| `Retry-After` | On 429 and some 503 responses: seconds to wait |
+
+Wait for `Retry-After`; do not retry in a loop. The headers are missing if limits could not be checked. Limits per group are in [PERFORMANCE.md](PERFORMANCE.md#rate-limits).
 
 ### Planned conventions (Proposed)
 
 - **Pagination:** `?limit=20&cursor=<opaque>`; the response carries `next_cursor`.
-- **Limits:** `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `Retry-After` on 429.
 - **Idempotency:** `POST /v1/trips` accepts `Idempotency-Key`.
 - **Versioning:** breaking changes go to `/v2`.
 

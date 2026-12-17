@@ -1,0 +1,24 @@
+# Local stand-in for Upstash: Redis behind an HTTP proxy with the same API.
+# For development and tests only. Start with: docker compose up -d --wait
+name: serisara-redis
+
+services:
+  redis:
+    image: redis:8.8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  upstash-proxy:
+    image: hiett/serverless-redis-http:0.0.10
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: local-development-token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - "127.0.0.1:58079:80"

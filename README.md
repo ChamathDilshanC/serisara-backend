@@ -13,9 +13,12 @@ You need [uv](https://docs.astral.sh/uv/), which installs Python 3.12 for you. D
 ```bash
 uv sync
 npx supabase start            # Postgres, Auth and Storage in Docker, on ports 553xx
+docker compose up -d --wait   # Redis with an Upstash-compatible proxy, on port 58079
 cp .env.example .env          # then replace the placeholders you need
 uv run uvicorn app.main:app --reload
 ```
+
+The values in `.env.example` match these local services. Only the Google key and the Supabase service role key (`npx supabase status`) are left to fill in.
 
 Open <http://localhost:8000/docs>. The service refuses to start if a required variable is missing. It starts without a database or Redis, and `/v1/health/ready` then reports what is unavailable.
 
@@ -26,10 +29,12 @@ Every variable is described in [.env.example](.env.example). Required: `SUPABASE
 ## Test
 
 ```bash
-TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run pytest --cov
+export TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres
+export TEST_UPSTASH_URL=http://127.0.0.1:58079
+uv run pytest --cov
 ```
 
-In PowerShell, set `$env:TEST_DATABASE_URL` first. Without it, the database tests are skipped.
+In PowerShell, use `$env:NAME = "value"` instead of `export`. Without these variables, the database and Redis tests are skipped.
 
 All checks are listed in [quality gates](docs/QUALITY_GATES.md).
 
@@ -48,7 +53,8 @@ app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
 scripts/           OpenAPI export
 supabase/          Migrations, seed and local configuration
-tests/             Unit, API and database tests
+tests/             Unit, API, database and Redis tests
+compose.yaml       Local Redis
 ```
 
 ## Documentation

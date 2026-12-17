@@ -33,6 +33,14 @@ def test_unimplemented_routing_provider_is_rejected(monkeypatch):
         Settings(_env_file=None)
 
 
+def test_redis_emulator_is_refused_in_production(monkeypatch):
+    monkeypatch.setenv("UPSTASH_EMULATOR", "true")
+    assert Settings(_env_file=None).upstash_emulator
+    monkeypatch.setenv("ENV", "production")
+    with pytest.raises(ValidationError, match="local development only"):
+        Settings(_env_file=None)
+
+
 def test_origins_are_split_on_commas(monkeypatch):
     monkeypatch.setenv("CORS_ALLOW_ORIGINS", "https://a.test, https://b.test,")
     assert Settings(_env_file=None).cors_allow_origins == ["https://a.test", "https://b.test"]

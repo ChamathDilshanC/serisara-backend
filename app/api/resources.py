@@ -19,8 +19,10 @@ import httpx
 from fastapi import Depends, FastAPI, Request
 from upstash_redis.asyncio import Redis
 
+from app.core.cache import Cache
 from app.core.config import Settings
-from app.core.redis import create_redis
+from app.core.ratelimit import RateLimiter
+from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
 
 
@@ -32,6 +34,30 @@ class Resources:
     http: httpx.AsyncClient
     redis: Redis
     db: Database
+    cache: Cache
+    rate_limiter: RateLimiter
+
+
+def build_resources(
+    settings: Settings, http: httpx.AsyncClient, redis: Redis, db: Database
+) -> Resources:
+    """Assemble the clients and everything that is built on them."""
+    guard = RedisGuard(redis, settings.redis_timeout_s)
+    return Resources(
+        settings=settings,
+        http=http,
+        redis=redis,
+        db=db,
+        cache=Cache(guard),
+        rate_limiter=RateLimiter(guard, settings),
+    )
+
+
+def publish_resources(app: FastAPI, resources: Resources) -> None:
+    """Make the clients reachable from requests."""
+    app.state.resources = resources
+    # Read by app.core.ratelimit, which must not depend on this layer.
+    app.state.rate_limiter = resources.rate_limiter
 
 
 @asynccontextmanager
@@ -46,7 +72,7 @@ async def open_resources(settings: Settings) -> AsyncIterator[Resources]:
     redis = create_redis(settings)
     try:
         async with httpx.AsyncClient(follow_redirects=False) as http:
-            yield Resources(settings=settings, http=http, redis=redis, db=db)
+            yield build_resources(settings, http, redis, db)
     finally:
         await redis.close()
         await db.close()
@@ -56,7 +82,7 @@ async def open_resources(settings: Settings) -> AsyncIterator[Resources]:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """FastAPI lifespan that publishes the clients on ``app.state``."""
     async with open_resources(app.state.settings) as resources:
-        app.state.resources = resources
+        publish_resources(app, resources)
         yield
 
 

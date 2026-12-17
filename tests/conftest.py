@@ -14,6 +14,7 @@ import io
 import json
 import os
 import urllib.error
+import uuid
 
 _ENV = {
     "ENV": "test",
@@ -33,7 +34,7 @@ import jwt  # noqa: E402
 import pytest  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 
-from app.api.resources import Resources  # noqa: E402
+from app.api.resources import build_resources, publish_resources  # noqa: E402
 from app.core.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.fakes import FakeDatabase, FakeRedis  # noqa: E402
@@ -59,7 +60,7 @@ def db() -> FakeDatabase:
 async def app(settings: Settings, redis: FakeRedis, db: FakeDatabase) -> AsyncIterator[FastAPI]:
     application = create_app(settings)
     async with httpx.AsyncClient() as http:
-        application.state.resources = Resources(settings=settings, http=http, redis=redis, db=db)
+        publish_resources(application, build_resources(settings, http, redis, db))
         yield application
 
 
@@ -105,3 +106,16 @@ def jwks(monkeypatch, signer: Signer) -> FakeKeyEndpoint:
 
     monkeypatch.setattr(client.urllib.request, "build_opener", build_opener)
     return endpoint
+
+
+class SignedIn:
+    """A signed-in caller for API tests."""
+
+    def __init__(self, signer: Signer) -> None:
+        self.user_id = uuid.uuid4()
+        self.headers = {"Authorization": f"Bearer {signer.token(sub=str(self.user_id))}"}
+
+
+@pytest.fixture
+def auth(signer: Signer) -> SignedIn:
+    return SignedIn(signer)
