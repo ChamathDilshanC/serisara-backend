@@ -1,25 +1,155 @@
 # Database schema
 
-Supabase Postgres with PostGIS. **Status: Proposed.** No migration exists yet.
+Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../supabase/migrations) and **Verified** on a fresh local database by `tests/db`. No hosted project exists yet.
 
-| Table | Purpose |
+## Conventions
+
+- IDs are random UUIDs, except `categories` and `api_usage`, which use identity integers.
+- Locations are `geography` in WGS 84, stored as longitude then latitude. Distances are in metres.
+- Text columns have length checks. Enumerations are `check` constraints.
+- `updated_at` is stamped by the `set_updated_at` trigger.
+- Every foreign key has an index, and every table has row level security. Tests enforce both.
+
+## Tables
+
+| Table | Columns | Rules |
+| --- | --- | --- |
+| `profiles` | `id` (the auth user), `display_name`, `avatar_url`, `locale`, timestamps | Created by a trigger on sign-up; `locale` is `en`, `si` or `ta` |
+| `categories` | `id`, `slug`, `name_en`, `name_si`, `name_ta`, `icon` | Unique slug; all three languages required |
+| `places` | `id`, `name`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `status`, `created_by`, timestamps | `status` is `draft` or `published`; unique Google ID |
+| `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `created_at` | Files live in the `place-photos` bucket |
+| `place_tips` | `id`, `place_id`, `user_id`, `body`, `lang`, `upvotes`, `created_at` | Authors cannot set `upvotes` |
+| `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
+| `favorites` | `user_id`, `place_id`, `created_at` | Composite primary key |
+| `trips` | `id`, `user_id`, `title`, `travel_mode`, `depart_at`, `options`, `is_public`, timestamps | `options` is a JSON object; mode is `DRIVE`, `TWO_WHEELER`, `BICYCLE` or `WALK` |
+| `trip_stops` | `id`, `trip_id`, `position`, `label`, `location`, `google_place_id`, `place_id`, `dwell_minutes` | Position 0 to 9, unique per trip |
+| `trip_routes` | `id`, `trip_id`, `provider`, `polyline`, `distance_m`, `duration_s`, `static_duration_s`, `legs`, `computed_at` | One row per trip: the last route |
+| `offline_regions` | `id`, `name`, `bbox`, `places_count`, `version`, `status`, `updated_at` | Draft or published |
+| `api_usage` | `id`, `user_id`, `endpoint`, `provider_sku`, `units`, `created_at` | Kept without the user after account deletion |
+
+**Ten stops per trip** follows from two constraints, the position range and its uniqueness, so concurrent requests cannot exceed it. The unique constraint is deferrable, so a transaction can swap positions after `set constraints ... deferred`.
+
+**Additions to the original design:** `units` in `api_usage` (a matrix is billed per pair), `status` in `offline_regions` (needed by its policy), and `created_at` or `updated_at` where ordering or syncing needs it.
+
+## Indexes
+
+| Index | Serves |
 | --- | --- |
-| `profiles` | One row per user, created on sign-up |
-| `categories` | Place categories in English, Sinhala and Tamil |
-| `places` | Curated places, draft or published |
-| `place_photos`, `place_tips`, `reviews` | Content attached to places |
-| `favorites` | A user's saved places |
-| `trips`, `trip_stops`, `trip_routes` | Trips, ordered stops, last computed route |
-| `offline_regions` | Downloadable guide packs |
-| `api_usage` | Billable provider calls |
+| `places_location_idx` (GiST), `trip_stops_location_idx` (GiST) | Distance queries |
+| `places_category_status_idx` | Category filter |
+| `places_name_trgm_idx` (GIN, trigram) | Fuzzy name search (not used by an endpoint yet) |
+| `trips_user_updated_idx` (`user_id, updated_at desc, id desc`) | Trip list with a stable cursor |
+| `trip_stops_position_unique` (`trip_id, position`) | Ordered stops |
+| `reviews_place_created_idx`, `place_tips_place_idx`, `place_photos_place_idx` | Content of a place |
+| `api_usage_created_idx`, `api_usage_user_created_idx` | Cost reports |
+| Others on foreign keys | Fast cascades |
 
-Planned functions: `nearby_places` and `places_along_route`.
+## Functions
 
-## Migration rules
+| Function | Purpose |
+| --- | --- |
+| `nearby_places(lat, lng, radius_m, category)` | Published places around a point, nearest first. Radius capped at 50 km, 50 rows |
+| `places_along_route(encoded_polyline, buffer_m)` | The 50 published hidden gems closest to a route, in travel order. Buffer capped at 20 km |
+| `refresh_offline_region(region_id)` | Admins: recount places and raise the version |
+| `is_admin()` | True if the JWT has `app_metadata.role = admin`. Users cannot change `app_metadata` |
+| `handle_new_user()`, `set_updated_at()` | Triggers |
 
-1. Create with `npx supabase migration new <name>`; one concern per file.
-2. Every table gets keys, constraints, row level security and explicit grants in the same pull request.
-3. Test with `npx supabase db reset` on a local database.
-4. Never edit a migration that has been applied to a hosted project. Fix forward.
-5. Document the rollback here.
-6. Hosted migrations need the maintainer's explicit authorization.
+Both search functions are `stable` and run with the caller's rights. All functions pin an empty `search_path`.
+
+## Access rules
+
+All default privileges are revoked, then granted explicitly. The backend connects as the table owner and **bypasses these policies**, so it checks ownership in its own queries.
+
+| Table | Anonymous | Signed in | Admin |
+| --- | --- | --- | --- |
+| `categories` | Read | Read | All |
+| `places`, `place_photos`, `offline_regions` | Read published | Read published | All |
+| `reviews`, `place_tips` | Read | Read; write own, on published places | Same as signed in |
+| `profiles` | None | Read and edit own | Own |
+| `favorites` | None | Own | Own |
+| `trips`, `trip_stops`, `trip_routes` | Read if the trip is public | Own, plus read public | Same as signed in |
+| `api_usage` | None | None | None |
+
+Storage: `place-photos` is publicly readable. `user-uploads` is private and has no policy yet, so only the service role can use it.
+
+## Seed data
+
+[supabase/seed.sql](../supabase/seed.sql) adds six categories in English, Sinhala and Tamil, and sample places and a region marked `[SAMPLE]`. The samples are drafts with approximate, unverified coordinates, so the API never returns them. The translations need a native speaker's review (**Open Question**). `db push` does not run the seed on a hosted project unless you add `--include-seed`.
+
+## Working with migrations
+
+```bash
+npx supabase start                      # local stack on ports 553xx
+npx supabase migration new <name>
+npx supabase db reset                   # rebuild from migrations and seed
+npx supabase db lint --schema public --level warning --fail-on warning
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run pytest tests/db
+```
+
+1. One concern per migration. Add constraints, row level security, grants and tests in the same pull request.
+2. Never edit a migration that has been applied to a hosted project. Fix forward.
+3. On large tables, create indexes concurrently and add constraints as `not valid` before validating them.
+4. Hosted migrations need the maintainer's explicit authorization. Take a backup first.
+
+## Rollback
+
+Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. They were run together, newest first, on a local database on 2026-12-17.
+
+**`20261217060700_storage_buckets`**: delete both buckets in the dashboard or through the Storage API. Supabase blocks direct deletes in `storage` tables.
+
+**`20261217060600_row_level_security`**: removes policies and all client access; the tables stay protected.
+
+```sql
+do $$
+declare p record;
+begin
+  for p in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy %I on public.%I', p.policyname, p.tablename);
+  end loop;
+end $$;
+revoke all on all tables in schema public from anon, authenticated;
+```
+
+**`20261217060500_geo_functions`**
+
+```sql
+drop function public.refresh_offline_region(uuid);
+drop function public.places_along_route(text, integer);
+drop function public.nearby_places(double precision, double precision, integer, text);
+```
+
+**`20261217060400_api_usage`**
+
+```sql
+drop table public.api_usage;
+```
+
+**`20261217060300_trips`**
+
+```sql
+drop table public.trip_routes, public.trip_stops, public.trips;
+```
+
+**`20261217060200_places`**
+
+```sql
+drop table public.offline_regions, public.favorites, public.reviews, public.place_tips,
+  public.place_photos, public.places, public.categories;
+```
+
+**`20261217060100_profiles`**
+
+```sql
+drop trigger on_auth_user_created on auth.users;
+drop function public.handle_new_user();
+drop table public.profiles;
+```
+
+**`20261217060000_extensions_and_helpers`**
+
+```sql
+drop function public.is_admin();
+drop function public.set_updated_at();
+drop extension pg_trgm;
+drop extension postgis;
+```
