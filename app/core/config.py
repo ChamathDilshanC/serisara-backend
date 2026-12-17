@@ -56,11 +56,7 @@ class Settings(BaseSettings):
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)
     rate_limit_global_per_minute: int = Field(default=2000, gt=0)
 
-    # Seconds. Zero turns a cache off, for example if Google's terms require it.
-    cache_ttl_routes_traffic_s: int = Field(default=300, ge=0)
-    cache_ttl_routes_static_s: int = Field(default=86_400, ge=0)
-    cache_ttl_autocomplete_s: int = Field(default=3600, ge=0)
-    cache_ttl_place_details_s: int = Field(default=86_400, ge=0)
+    # Seconds. Zero turns the cache off. It holds our own curated places only.
     cache_ttl_nearby_s: int = Field(default=600, ge=0)
 
     # Departures later than this get the cheaper request without live traffic.

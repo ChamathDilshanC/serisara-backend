@@ -20,7 +20,7 @@ import sentry_sdk
 
 from app.core.config import Settings
 from app.main import create_app
-from app.services import usage
+from app.services import discover, usage
 from tests.google import AUTOCOMPLETE_URL, SUGGESTIONS
 
 DSN = "https://public@sentry.test/1"
@@ -92,21 +92,28 @@ def test_sentry_is_not_imported_without_a_dsn():
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0  # noqa: S603
 
 
-async def test_access_log_counts_cache_and_provider(client, auth, caplog, monkeypatch):
+async def test_access_log_counts_provider_calls(client, auth, caplog, monkeypatch):
     async def insert(*_):
         return None
 
     monkeypatch.setattr(usage, "insert_usage", insert)
     with respx.mock(assert_all_called=False) as mock:
         mock.post(AUTOCOMPLETE_URL).respond(json=SUGGESTIONS)
-        for expected in (
-            {"cache_misses": 1, "provider_calls": 1},
-            {"cache_hits": 1},
-        ):
-            await client.get("/v1/places/autocomplete?q=ella", headers=auth.headers)
-            entry = _access_log(caplog)
-            names = ("cache_hits", "cache_misses", "provider_calls")
-            assert {name: entry[name] for name in names if name in entry} == expected
+        await client.get("/v1/places/autocomplete?q=ella", headers=auth.headers)
+    entry = _access_log(caplog)
+    assert entry["provider_calls"] == 1
+    # Answers from Google never touch the cache.
+    assert not {"cache_hits", "cache_misses"} & set(entry)
+
+
+async def test_access_log_counts_cache_lookups(client, caplog, monkeypatch):
+    async def fetch(*_):
+        return []
+
+    monkeypatch.setattr(discover.queries, "fetch_nearby", fetch)
+    for name in ("cache_misses", "cache_hits"):
+        await client.get("/v1/discover/nearby?lat=6.9&lng=80.5")
+        assert _access_log(caplog)[name] == 1
 
 
 async def test_access_log_counts_rejections(client, auth, caplog, settings):

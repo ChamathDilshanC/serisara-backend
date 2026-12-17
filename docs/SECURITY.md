@@ -55,4 +55,7 @@ Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains th
 
 ## Google data
 
-Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. `POST /v1/trips/{id}/route` also stores a route line and durations with the trip until it is replaced or deleted. The caches and saved routes therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime is a setting, and zero turns that cache off.
+**Implemented.** Google's terms, read on 2026-12-17, allow storing place IDs without a limit and positions for up to 30 days, and nothing else. The service therefore stores no routes, names, addresses or suggestions, and deletes positions from Google after 29 days. The rules and sources are in [ADR 0002](ADR/0002-google-maps-terms-compliance.md). A test calls every Google-backed endpoint and then searches all tables and Redis for the answers.
+
+- The platform's request logs are outside this rule's control. `GET /v1/discover/along-route` carries a route line in its URL, which Vercel may log. The first app version does not call it. **Open Question:** move the line to a request body before it is used.
+- **Open Question:** public terms of use and a privacy policy must exist before launch. Google requires them to refer to the [Google Maps End User Additional Terms](https://maps.google.com/help/terms_maps/) and the [Google Privacy Policy](https://policies.google.com/privacy).

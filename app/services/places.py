@@ -2,7 +2,8 @@
 Module: places.py
 
 Description:
-    Place search and details through the Google Places API (New), with caching.
+    Place search and details through the Google Places API (New). Results are passed
+    on and never stored, because Google's terms forbid it.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
@@ -14,8 +15,6 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 
-from app.core.cache import Cache, cache_key
-from app.core.config import Settings
 from app.core.errors import NotFoundError, ProviderError
 from app.core.logging import get_logger
 from app.schemas.places import AutocompleteResponse, PlaceDetails, Suggestion
@@ -73,6 +72,10 @@ class _Location(_GoogleModel):
     longitude: float
 
 
+class _Position(_GoogleModel):
+    location: _Location
+
+
 class _Place(_GoogleModel):
     id: str
     display_name: _Text
@@ -85,11 +88,9 @@ class _Place(_GoogleModel):
 class PlacesService:
     """Looks up places in Sri Lanka."""
 
-    def __init__(self, client: GoogleClient, cache: Cache, settings: Settings) -> None:
-        """Use a configured Google client and the shared cache."""
+    def __init__(self, client: GoogleClient) -> None:
+        """Use a configured Google client."""
         self._client = client
-        self._cache = cache
-        self._settings = settings
 
     async def autocomplete(
         self,
@@ -113,16 +114,11 @@ class PlacesService:
             ProviderError: If the provider fails.
             ProviderQuotaError: If its quota is used up.
         """
-        text = " ".join(query.split()).casefold()
-        # Two decimals, about 1 km: precise enough to prefer nearby results, coarse enough
-        # for useful cache hits, and Google never learns the exact position.
+        # Two decimals, about 1 km: precise enough to prefer nearby results, and Google never
+        # learns the exact position.
         area = (round(near[0], 2), round(near[1], 2)) if near else None
-        key = cache_key("autocomplete", query=text, area=area, language=language)
-        if cached := await self._cache.get(key, AutocompleteResponse):
-            return cached
-
         body: dict[str, Any] = {
-            "input": text,
+            "input": " ".join(query.split()),
             "includedRegionCodes": ["lk"],
             "languageCode": language,
         }
@@ -140,7 +136,7 @@ class PlacesService:
         )
         usage.record("places.autocomplete")
         parsed = _parse("places_autocomplete", payload, _Suggestions)
-        result = AutocompleteResponse(
+        return AutocompleteResponse(
             suggestions=[
                 Suggestion(
                     google_place_id=item.place_id,
@@ -152,8 +148,6 @@ class PlacesService:
                 if (item := entry.place_prediction)
             ]
         )
-        await self._cache.set(key, result, self._settings.cache_ttl_autocomplete_s)
-        return result
 
     async def details(
         self,
@@ -170,29 +164,13 @@ class PlacesService:
             ProviderError: If the provider fails.
             ProviderQuotaError: If its quota is used up.
         """
-        key = cache_key("place", id=google_place_id, fields=_DETAIL_FIELDS, language=language)
-        if cached := await self._cache.get(key, PlaceDetails):
-            return cached
-
         params = {"languageCode": language, "regionCode": "lk"}
         if session_token:
             params["sessionToken"] = session_token
-        try:
-            payload = await self._client.request(
-                "place_details",
-                "GET",
-                f"{_BASE_URL}/places/{google_place_id}",
-                field_mask=_DETAIL_FIELDS,
-                params=params,
-            )
-        except GoogleRejectedError as error:
-            # A malformed or outdated ID gives 400 or 404. An invalid key is also a 400.
-            if error.http_status in (400, 404) and error.reason != "API_KEY_INVALID":
-                raise NotFoundError("This place does not exist.", code="place_not_found") from error
-            raise
+        payload = await self._fetch(google_place_id, _DETAIL_FIELDS, params)
         usage.record("places.details.pro")
         place = _parse("place_details", payload, _Place)
-        result = PlaceDetails(
+        return PlaceDetails(
             google_place_id=place.id,
             name=place.display_name.text,
             address=place.formatted_address,
@@ -201,8 +179,36 @@ class PlacesService:
             types=place.types,
             maps_url=place.google_maps_uri,
         )
-        await self._cache.set(key, result, self._settings.cache_ttl_place_details_s)
-        return result
+
+    async def position(self, google_place_id: str, usage: UsageRecorder) -> tuple[float, float]:
+        """Return only the latitude and longitude of a place, which costs less than details.
+
+        Google allows keeping them for at most 30 days.
+
+        Raises:
+            NotFoundError: If Google does not know the ID.
+            ProviderError: If the provider fails.
+            ProviderQuotaError: If its quota is used up.
+        """
+        payload = await self._fetch(google_place_id, "location", {})
+        usage.record("places.details.essentials")
+        location = _parse("place_details", payload, _Position).location
+        return location.latitude, location.longitude
+
+    async def _fetch(self, google_place_id: str, fields: str, params: dict[str, str]) -> object:
+        try:
+            return await self._client.request(
+                "place_details",
+                "GET",
+                f"{_BASE_URL}/places/{google_place_id}",
+                field_mask=fields,
+                params=params,
+            )
+        except GoogleRejectedError as error:
+            # A malformed or outdated ID gives 400 or 404. An invalid key is also a 400.
+            if error.http_status in (400, 404) and error.reason != "API_KEY_INVALID":
+                raise NotFoundError("This place does not exist.", code="place_not_found") from error
+            raise
 
 
 def _parse[M: BaseModel](operation: str, payload: object, model: type[M]) -> M:

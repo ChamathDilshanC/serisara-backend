@@ -6,29 +6,22 @@ Targets are goals. The measurements below come from one development machine, not
 
 | Path | p95 target |
 | --- | --- |
-| Cached route | 300 ms |
-| Uncached route | 3 s |
+| Route | 3 s |
 | Discover, trips | 500 ms |
 | Any request | Under 10 s |
 
 ## Cache
 
-The cache module, key rules and lifetimes are **Implemented**. All rows are in use.
+**Implemented** for Serisara's own data only. Google's terms forbid caching its routes, matrices, suggestions and place details, so each of those requests is computed fresh ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
 
 | What | Key is built from | Lifetime | Setting |
 | --- | --- | --- | --- |
-| Routes with traffic | Rounded coordinates, order, options, 5-minute departure bucket | 5 min | `CACHE_TTL_ROUTES_TRAFFIC_S` |
-| Routes without traffic | Same, without the bucket | 24 h | `CACHE_TTL_ROUTES_STATIC_S` |
-| Autocomplete | Query without case and extra spaces, location rounded to 2 decimals (1 km), language | 1 h | `CACHE_TTL_AUTOCOMPLETE_S` |
-| Place details | Place ID, field mask, language | 24 h | `CACHE_TTL_PLACE_DETAILS_S` |
-| Nearby places | Rounded point, radius, category | 10 min | `CACHE_TTL_NEARBY_S` |
+| Nearby curated places | Point rounded to 4 decimals (11 m), radius, category | 10 min | `CACHE_TTL_NEARBY_S` |
+| Idempotency record of a new trip | Trip ID | 24 h | Fixed |
 
-- A lifetime of 0 turns that cache off.
-- Unless stated otherwise, coordinates are rounded to 4 decimals, about 11 m. Keys are hashed, so locations and search text are not readable in them.
+- A lifetime of 0 turns the nearby cache off. Keys are hashed, so locations are not readable in them.
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
-- Labels and arrival times are calculated after the cache, so they are always current. "No route" is cached as well, failures are not.
-- The matrix uses the two route lifetimes.
-- Idempotency keys for new trips are kept for 24 hours in the same store. Duplicates are prevented by the primary key, so this works during a Redis outage too.
+- Duplicate trips are prevented by the primary key, so retries are safe during a Redis outage too.
 - Trips are not cached: they are private, cheap to read and must be current. Offline packs are cached by the app through `ETag` and `Cache-Control`.
 - Entries expire; nothing is invalidated by hand. Newly published places can take up to 10 minutes to appear nearby.
 
@@ -72,16 +65,25 @@ The cache module, key rules and lifetimes are **Implemented**. All rows are in u
 | `routes.compute_route_matrix.*` | Same tiers; units are origin-destination pairs |
 | `places.autocomplete` | Every autocomplete request. Google bills less if the session ends with a details request |
 | `places.details.pro` | Every details request |
+| `places.details.essentials` | Looking up an expired position of a saved stop, position only |
 
 The names are this service's own. The tiers follow Google's documentation as read on 2026-12-17; check them against the first invoice.
 
-A details answer from the cache does not reach Google, so it does not end an autocomplete session; Google then bills that session per request. Which is cheaper depends on how often places repeat. Compare both on the first invoice, and set `CACHE_TTL_PLACE_DETAILS_S=0` if sessions are cheaper.
+Without a cache, cost follows usage directly. What limits it, in order of effect:
+
+1. **Rate limits** per user, per day and in total. Review `RATE_LIMIT_ROUTES_PER_DAY` before launch: it is the most one account can spend.
+2. **Debounce** of about 300 ms in the app, so that typing a word is a few requests and not one per letter.
+3. **Session tokens:** an autocomplete session that ends with a details request is billed as one session.
+4. **Field masks**, so that a request stays in the cheapest tier that answers it.
+5. **Google's own quotas**, as the last barrier.
 
 Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
 
 Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.
 
 ## Measurements
+
+> These runs are from before the route and place caches were removed. Routing and autocomplete now always take the provider's time, 300 ms in this stub. The other rows still apply.
 
 **Verified** on 2026-12-17 with the [load test](TESTING_STRATEGY.md#load-test): Windows 11 laptop, one Uvicorn process, Supabase and Redis in Docker, 5,000 generated places, 20 virtual users for 75 seconds. Google is a stub that answers after 300 ms. Two runs each, no failed request in any of them.
 
@@ -134,7 +136,7 @@ Importing the application with production dependencies took a median of 1.7 and 
 
 | Field | Meaning |
 | --- | --- |
-| `cache_hits`, `cache_misses` | Cache lookups. Hit ratio of a route: hits / (hits + misses). Redis outages count as misses |
+| `cache_hits`, `cache_misses` | Lookups of nearby places and idempotency records. Redis outages count as misses |
 | `provider_calls`, `provider_ms` | Google requests including retries, and their total time |
 | `rate_limited` | 1 if a limit refused the request |
 

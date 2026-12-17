@@ -12,7 +12,7 @@ Last Modified: 2026-12-17
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Response
 
 from app.api.resources import ResourcesDep
 from app.core.security import CurrentUser
@@ -32,6 +32,11 @@ async def usage_recorder(
         yield recorder
     finally:
         await recorder.flush(resources.db)
+
+
+def no_store(response: Response) -> None:
+    """Tell clients and proxies not to keep content from Google, as its terms require."""
+    response.headers["Cache-Control"] = "no-store"
 
 
 UsageDep = Annotated[UsageRecorder, Depends(usage_recorder)]

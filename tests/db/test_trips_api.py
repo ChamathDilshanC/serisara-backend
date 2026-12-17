@@ -9,7 +9,6 @@ Created: 2026-12-17
 Last Modified: 2026-12-17
 """
 
-import json
 import uuid
 
 import pytest
@@ -20,7 +19,7 @@ from tests.tokens import SignedIn
 
 STOPS = [
     {"label": "Colombo", **COLOMBO},
-    {"label": "Kandy", **KANDY, "dwell_minutes": 60, "google_place_id": "ChIJkandy00000"},
+    {"label": "Temple visit", **KANDY, "dwell_minutes": 60, "google_place_id": "ChIJkandy00000"},
     {"label": "Ella", **ELLA},
 ]
 TRIP = {"title": "Hill country", "stops": STOPS}
@@ -46,15 +45,6 @@ async def _count(sandbox, owner):
     )
 
 
-async def _add_route(sandbox, trip_id, legs="[]"):
-    await sandbox.connection.execute(
-        "insert into public.trip_routes (trip_id, provider, polyline, distance_m, duration_s, "
-        "static_duration_s, legs) values ($1, 'google', 'p', 1, 2, 3, $2::jsonb)",
-        uuid.UUID(str(trip_id)),
-        legs,
-    )
-
-
 async def test_create_and_read(call, sandbox):
     place = await sandbox.add_place()
     stops = [STOPS[0] | {"place_id": str(place)}, *STOPS[1:]]
@@ -77,7 +67,12 @@ async def test_create_and_read(call, sandbox):
     assert trip["route"] is None
     assert [stop["position"] for stop in trip["stops"]] == [0, 1, 2]
     second = {key: value for key, value in trip["stops"][1].items() if key != "id"}
-    assert second == STOPS[1] | {"position": 1, "place_id": None}
+    assert second == STOPS[1] | {
+        "position": 1,
+        "place_id": None,
+        "place_name": None,
+        "coords_source": "google",
+    }
     assert trip["stops"][0]["place_id"] == str(place)
     assert (await call("GET", f"/{trip['id']}")).json() == trip
 
@@ -105,6 +100,10 @@ async def test_failed_stop_leaves_no_trip(call, sandbox, owner):
         {"title": "T", "stops": STOPS * 4},
         {"title": "T", "stops": [{"label": "London", "lat": 51.5, "lng": -0.1}]},
         {"title": "T", "stops": [{**COLOMBO, "label": ""}]},
+        {"title": "T", "stops": [COLOMBO]},
+        {"title": "T", "stops": [{"label": "Nowhere"}]},
+        {"title": "T", "stops": [{"google_place_id": "ChIJkandy00000", "lat": 7.0}]},
+        {"title": "T", "stops": [{**STOPS[0], "coords_source": "user"}]},
         {"title": "T", "depart_at": "2027-01-05T08:00:00"},
         {"title": "T", "depart_at": "0001-01-01T00:00:00+05:30"},
         {"title": "T", "options": {"unknown": 1}},
@@ -226,30 +225,11 @@ async def test_invalid_update(call, body):
     assert (await call("PATCH", f"/{trip['id']}", json=body)).status_code == 422
 
 
-@pytest.mark.parametrize(
-    ("change", "keeps_route"),
-    [
-        ({"title": "New"}, True),
-        ({"is_public": True}, True),
-        ({"travel_mode": "WALK"}, False),
-        ({"depart_at": "2027-01-05T08:00:00Z"}, False),
-        ({"options": {"avoid": {"ferries": True}}}, False),
-    ],
-)
-async def test_route_is_dropped_when_it_no_longer_fits(call, sandbox, change, keeps_route):
+async def test_replace_stops(call):
     trip = (await call("POST", json=TRIP)).json()
-    await _add_route(sandbox, trip["id"])
-    updated = await call("PATCH", f"/{trip['id']}", json=change)
-    assert (updated.json()["route"] is not None) is keeps_route
-
-
-async def test_replace_stops(call, sandbox):
-    trip = (await call("POST", json=TRIP)).json()
-    await _add_route(sandbox, trip["id"])
     path = f"/{trip['id']}/stops"
     replaced = (await call("PUT", path, json={"stops": STOPS[::-1]})).json()
-    assert [stop["label"] for stop in replaced["stops"]] == ["Ella", "Kandy", "Colombo"]
-    assert replaced["route"] is None
+    assert [stop["label"] for stop in replaced["stops"]] == ["Ella", "Temple visit", "Colombo"]
     assert (await call("PUT", path, json={"stops": []})).json()["stop_count"] == 0
     assert (await call("PUT", path, json={})).status_code == 422
 
@@ -290,13 +270,11 @@ async def test_deleted_account(call, signer):
 
 async def test_unexpected_json_from_direct_writes_is_tolerated(call, sandbox):
     trip = (await call("POST", json=TRIP)).json()
-    await _add_route(sandbox, trip["id"], legs=json.dumps([{"strange": 1}]))
     await sandbox.connection.execute(
         "update public.trips set options = '{\"strange\": 1}' where id = $1", uuid.UUID(trip["id"])
     )
     response = await call("GET", f"/{trip['id']}")
     assert response.status_code == 200
-    assert response.json()["route"] is None
     assert response.json()["options"]["avoid"]["tolls"] is False
 
 

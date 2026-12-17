@@ -4,7 +4,7 @@
 
 ## Context
 
-Rate limits and the cache both live in Redis. If it is down, refusing every request turns a small outage into a full one, while allowing everything lets unlimited paid calls through at the moment caching is also gone.
+Rate limits and the cache both live in Redis. If it is down, refusing every request turns a small outage into a full one, while allowing everything lets unlimited paid calls through.
 
 ## Decision
 

@@ -2,8 +2,8 @@
 Module: service.py
 
 Description:
-    Route computation: decides how much traffic data to pay for, uses the cache,
-    calls the provider and ranks the result.
+    Route computation: decides how much traffic data to pay for, calls the provider
+    and ranks the result. Nothing is stored, because Google's terms forbid it.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
@@ -14,18 +14,14 @@ import math
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel
-
-from app.core.cache import Cache, cache_key, round_coordinate
 from app.core.config import Settings
 from app.core.errors import NotFoundError, ProviderError, UnprocessableError
 from app.schemas.common import Coordinate
 from app.schemas.routes import (
     ComputeRoutesRequest,
     ComputeRoutesResponse,
-    MatrixElement,
     MatrixRequest,
     MatrixResponse,
     TravelMode,
@@ -41,24 +37,9 @@ from app.services.routing.ranking import rank_routes
 from app.services.usage import UsageRecorder
 
 _TRAFFIC_MODES = frozenset({TravelMode.DRIVE, TravelMode.TWO_WHEELER})
-_TRAFFIC_BUCKET_S = 300
 # A client clock may run slightly behind; older departures are refused.
 _PAST_TOLERANCE = timedelta(minutes=5)
 _EARTH_RADIUS_KM = 6371.0
-
-
-class CachedRoutes(BaseModel):
-    """What is stored for a route request."""
-
-    routes: list[ProviderRoute]
-    computed_at: datetime
-
-
-class CachedMatrix(BaseModel):
-    """What is stored for a matrix request."""
-
-    elements: list[MatrixElement]
-    computed_at: datetime
 
 
 def utc_now() -> datetime:
@@ -69,16 +50,15 @@ def utc_now() -> datetime:
 class RoutingService:
     """Computes routes and matrices through a provider."""
 
-    def __init__(self, provider: RoutingProvider, cache: Cache, settings: Settings) -> None:
-        """Combine a provider with the shared cache."""
+    def __init__(self, provider: RoutingProvider, settings: Settings) -> None:
+        """Use a routing provider."""
         self._provider = provider
-        self._cache = cache
         self._settings = settings
 
     async def compute(
         self, request: ComputeRoutesRequest, usage: UsageRecorder
     ) -> ComputeRoutesResponse:
-        """Return ranked routes, from the cache if an equal request was made recently.
+        """Return freshly computed, ranked routes.
 
         Raises:
             UnprocessableError: If the departure is in the past.
@@ -89,27 +69,18 @@ class RoutingService:
         now = utc_now()
         departure = _resolve_departure(request.departure_time, now)
         query = self._route_query(request, departure, now)
-        key = self._route_key(query, departure or now)
-
-        stored = await self._cache.get(key, CachedRoutes)
-        cached = stored is not None
-        if stored is None:
-            routes = await self._provider.compute_routes(query, usage)
-            _check_shape(routes, query)
-            stored = CachedRoutes(routes=routes, computed_at=now)
-            # "No route" is stored too: asking again would cost money and change nothing.
-            await self._cache.set(key, stored, self._ttl(query.traffic))
-        if not stored.routes:
+        routes = await self._provider.compute_routes(query, usage)
+        _check_shape(routes, query)
+        if not routes:
             raise NotFoundError("No route connects these points.", code="route_not_found")
 
         start = departure or now
         return ComputeRoutesResponse(
-            routes=rank_routes(stored.routes, start, [s.dwell_minutes for s in request.stops]),
+            routes=rank_routes(routes, start, [s.dwell_minutes for s in request.stops]),
             provider=self._provider.name,
             traffic_included=query.traffic is not TrafficLevel.NONE,
             departure_time=start,
-            cached=cached,
-            computed_at=stored.computed_at,
+            computed_at=now,
         )
 
     async def matrix(self, request: MatrixRequest, usage: UsageRecorder) -> MatrixResponse:
@@ -136,34 +107,19 @@ class RoutingService:
             traffic=self._traffic_level(request.traffic, request.travel_mode, departure, now),
             departure=departure,
         )
-        key = cache_key(
-            "matrix",
-            provider=self._provider.name,
-            origins=_rounded(query.origins),
-            destinations=_rounded(query.destinations),
-            mode=query.travel_mode,
-            traffic=query.traffic,
-            bucket=_bucket(query.traffic, departure or now),
-        )
-        stored = await self._cache.get(key, CachedMatrix)
-        cached = stored is not None
-        if stored is None:
-            elements = await self._provider.compute_matrix(query, usage)
-            elements.sort(key=lambda item: (item.origin_index, item.destination_index))
-            stored = CachedMatrix(elements=elements, computed_at=now)
-            await self._cache.set(key, stored, self._ttl(query.traffic))
+        elements = await self._provider.compute_matrix(query, usage)
+        elements.sort(key=lambda item: (item.origin_index, item.destination_index))
         return MatrixResponse(
-            elements=stored.elements,
+            elements=elements,
             provider=self._provider.name,
             traffic_included=query.traffic is not TrafficLevel.NONE,
-            cached=cached,
-            computed_at=stored.computed_at,
+            computed_at=now,
         )
 
     def _route_query(
         self, request: ComputeRoutesRequest, departure: datetime | None, now: datetime
     ) -> RouteQuery:
-        """Drop options that have no effect, so that equal requests share a cache entry."""
+        """Drop options that have no effect, because some of them raise the price."""
         optimize = request.optimize_order and len(request.stops) >= 2
         traffic = self._traffic_level(request.traffic, request.travel_mode, departure, now)
         points = [request.origin, *request.stops, request.destination]
@@ -196,26 +152,6 @@ class RoutingService:
             return TrafficLevel.AWARE
         return TrafficLevel.NONE
 
-    def _ttl(self, traffic: TrafficLevel) -> int:
-        if traffic is TrafficLevel.NONE:
-            return self._settings.cache_ttl_routes_static_s
-        return self._settings.cache_ttl_routes_traffic_s
-
-    def _route_key(self, query: RouteQuery, start: datetime) -> str:
-        return cache_key(
-            "routes",
-            provider=self._provider.name,
-            points=_rounded([query.origin, *query.stops, query.destination]),
-            mode=query.travel_mode,
-            traffic=query.traffic,
-            bucket=_bucket(query.traffic, start),
-            alternatives=query.alternatives,
-            optimize=query.optimize_order,
-            avoid=query.avoid.model_dump(),
-            steps=query.include_steps,
-            language=query.language,
-        )
-
 
 def _resolve_departure(value: Literal["now"] | datetime, now: datetime) -> datetime | None:
     """Return the future departure, or None for an immediate start."""
@@ -232,17 +168,6 @@ def _check_shape(routes: Sequence[ProviderRoute], query: RouteQuery) -> None:
     for route in routes:
         if len(route.legs) != stops + 1 or sorted(route.stop_order) != list(range(stops)):
             raise ProviderError("The map provider sent an unexpected answer.")
-
-
-def _bucket(traffic: TrafficLevel, start: datetime) -> int | None:
-    """Return the 5-minute bucket of the departure, or None if time does not matter."""
-    if traffic is TrafficLevel.NONE:
-        return None
-    return int(start.timestamp()) // _TRAFFIC_BUCKET_S
-
-
-def _rounded(points: Sequence[Coordinate]) -> list[list[Any]]:
-    return [[round_coordinate(point.lat), round_coordinate(point.lng)] for point in points]
 
 
 def _length_km(points: Sequence[Coordinate]) -> float:

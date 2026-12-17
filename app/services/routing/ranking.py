@@ -2,9 +2,8 @@
 Module: ranking.py
 
 Description:
-    Orders and labels routes, and calculates traffic delays and arrival times.
-    Pure functions: they run after the cache, so a cached route still gets correct
-    arrival times.
+    Orders and labels routes, and calculates traffic delays and arrival times. Pure
+    functions.
 
 Author: ChamathDilshanC
 Created: 2026-12-17

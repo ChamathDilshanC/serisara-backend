@@ -19,9 +19,7 @@ import uuid
 import httpx
 from pydantic import SecretStr
 
-from app.core.cache import Cache
 from app.core.config import Settings
-from app.core.redis import RedisGuard, create_redis
 from app.schemas.routes import ComputeRoutesRequest
 from app.services.google import GoogleClient
 from app.services.places import PlacesService
@@ -32,7 +30,7 @@ from app.services.usage import UsageRecorder
 
 async def main(key: str) -> None:
     """Request one route, one autocomplete and one place."""
-    # Nothing listens on these addresses: without a cache, every call reaches Google.
+    # Only the key matters here. Nothing listens on these addresses.
     settings = Settings(
         _env_file=None,
         supabase_url="https://unused.invalid",
@@ -43,11 +41,9 @@ async def main(key: str) -> None:
         upstash_redis_rest_token="unused",  # noqa: S106  # placeholder
     )
     usage = UsageRecorder(uuid.uuid4(), "smoke")
-    redis = create_redis(settings)
-    cache = Cache(RedisGuard(redis, settings.redis_timeout_s))
     async with httpx.AsyncClient() as http:
         client = GoogleClient(http, SecretStr(key))
-        routing = RoutingService(GoogleRoutesProvider(client), cache, settings)
+        routing = RoutingService(GoogleRoutesProvider(client), settings)
         request = ComputeRoutesRequest.model_validate(
             {
                 "origin": {"lat": 6.9271, "lng": 79.8612},
@@ -55,14 +51,13 @@ async def main(key: str) -> None:
             }
         )
         routes = await routing.compute(request, usage)
-        places = PlacesService(client, cache, settings)
+        places = PlacesService(client)
         session = str(uuid.uuid4())
         found = await places.autocomplete(
             "Sigiriya", usage, near=None, session_token=session, language="en"
         )
         first = found.suggestions[0].google_place_id
         place = await places.details(first, usage, session_token=session, language="en")
-    await redis.close()
     print(f"Routes: {[(route.label.value, route.distance_m) for route in routes.routes]}")
     print(f"Place: {place.name}")
 

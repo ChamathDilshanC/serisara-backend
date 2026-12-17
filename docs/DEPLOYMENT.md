@@ -25,7 +25,7 @@ Vercel runs the Python runtime with Fluid compute in `sin1`. Create Supabase and
 
 These steps need your accounts. Do them once per environment, staging first.
 
-1. **Supabase:** create a project in Singapore and switch it to asymmetric JWT signing keys. Link it with `npx supabase link`, review `npx supabase db push --dry-run`, then run `npx supabase db push`. Do not push `seed.sql`: it holds sample places. Insert the categories separately.
+1. **Supabase:** create a project in Singapore and switch it to asymmetric JWT signing keys. Link it with `npx supabase link`, review `npx supabase db push --dry-run`, then run `npx supabase db push`. Do not push `seed.sql`: it holds sample places. Insert the categories separately. The migrations enable `pg_cron`; check that `select jobname, active from cron.job` lists `purge-google-coordinates`, because Google's terms depend on it.
 2. **Upstash:** create a regional Redis database in Singapore.
 3. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set a daily quota per API and budget alerts **before** the key is used.
 4. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.

@@ -11,13 +11,21 @@ Last Modified: 2026-12-17
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.schemas.common import Coordinate, DwellMinutes, PlausibleDatetime, RequestModel, Text
+from app.schemas.common import (
+    DwellMinutes,
+    Latitude,
+    Longitude,
+    PlausibleDatetime,
+    RequestModel,
+    Text,
+)
 from app.schemas.places import GooglePlaceId
-from app.schemas.routes import MAX_STOPS, Avoid, Leg, TravelMode
+from app.schemas.routes import MAX_STOPS, Avoid, TravelMode
 
 Title = Annotated[Text, Field(max_length=120)]
 
@@ -28,13 +36,43 @@ class TripOptions(RequestModel):
     avoid: Avoid = Field(default_factory=Avoid)
 
 
-class TripStopInput(Coordinate):
-    """A stop to save. Its position is its place in the list."""
+class CoordsSource(StrEnum):
+    """Where the position of a stop came from. Google's may be kept for 30 days only."""
 
-    label: Annotated[Text, Field(max_length=200)]
+    USER = "user"
+    SERISARA = "serisara"
+    GOOGLE = "google"
+
+
+class TripStopInput(RequestModel):
+    """A stop to save. Its place in the list is its place in the trip."""
+
+    label: Annotated[Text, Field(max_length=200)] | None = Field(
+        default=None,
+        description="Text typed by the user. Never send a name that came from Google.",
+    )
+    lat: Latitude | None = None
+    lng: Longitude | None = None
     google_place_id: GooglePlaceId | None = None
-    place_id: uuid.UUID | None = Field(default=None, description="ID of a curated place.")
+    place_id: uuid.UUID | None = Field(
+        default=None, description="ID of a curated place. Its own position is then used."
+    )
     dwell_minutes: DwellMinutes = 0
+
+    @property
+    def coords_source(self) -> CoordsSource:
+        """Derive the source, so that a client cannot declare Google content as its own."""
+        if self.place_id:
+            return CoordsSource.SERISARA
+        return CoordsSource.GOOGLE if self.google_place_id else CoordsSource.USER
+
+    @model_validator(mode="after")
+    def _check_position(self) -> Self:
+        if (self.lat is None) != (self.lng is None):
+            raise ValueError("send lat and lng together")
+        if self.coords_source is CoordsSource.USER and (self.lat is None or self.label is None):
+            raise ValueError("send label, lat and lng, or the ID of a place")
+        return self
 
 
 Stops = Annotated[list[TripStopInput], Field(max_length=MAX_STOPS)]
@@ -81,24 +119,16 @@ class TripStop(BaseModel):
 
     id: uuid.UUID = Field(description="Changes whenever the stops are replaced.")
     position: int
-    label: str
-    lat: float
-    lng: float
+    label: str | None = Field(description="Typed by the user.")
+    place_name: str | None = Field(description="Name of the curated place.")
+    lat: float | None = Field(
+        description="Null if it came from Google and expired. Look it up by google_place_id."
+    )
+    lng: float | None
+    coords_source: CoordsSource
     google_place_id: str | None
     place_id: uuid.UUID | None
     dwell_minutes: int
-
-
-class SavedRoute(BaseModel):
-    """The route last computed for a trip."""
-
-    provider: str
-    polyline: str
-    distance_m: int
-    duration_s: int
-    static_duration_s: int
-    legs: list[Leg]
-    computed_at: datetime
 
 
 class TripSummary(BaseModel):
@@ -116,11 +146,14 @@ class TripSummary(BaseModel):
 
 
 class Trip(TripSummary):
-    """A trip with its stops and last route."""
+    """A trip with its stops."""
 
     stops: list[TripStop]
-    route: SavedRoute | None = Field(
-        description="Null until computed, and again after a change that affects the route."
+    # Google's terms forbid storing routes. The field stays so that clients keep working.
+    route: None = Field(
+        default=None,
+        deprecated=True,
+        description="Always null. Compute the route with POST /v1/trips/{id}/route.",
     )
 
 

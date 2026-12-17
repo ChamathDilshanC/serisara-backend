@@ -227,59 +227,27 @@ async def test_steps_on_request(compute, routes_api):
     ]
 
 
-async def test_second_request_is_cached_with_a_fresh_arrival_time(
-    compute, routes_api, clock, billed, redis
-):
+async def test_equal_requests_are_computed_every_time(compute, routes_api, clock, billed, redis):
     routes_api.return_value = answer(google_route(duration=600))
-    first = (await compute()).json()
-    clock.now = NOW + timedelta(minutes=2)
-    second = (await compute()).json()
-    assert routes_api.call_count == len(billed) == 1
-    assert second["cached"] is True
-    assert second["computed_at"] == first["computed_at"]
-    etas = [datetime.fromisoformat(body["routes"][0]["legs"][0]["eta"]) for body in (first, second)]
-    assert etas[1] - etas[0] == timedelta(minutes=2)
-    assert 300 in redis.expiry.values()
+    for minute in range(2):
+        clock.now = NOW + timedelta(minutes=minute)
+        body = (await compute()).json()
+        assert body["cached"] is False
+        assert datetime.fromisoformat(body["computed_at"]) == clock.now
+    assert routes_api.call_count == len(billed) == 2
+    # Rate limit counters are the only thing left in Redis.
+    assert all(isinstance(value, int) for value in redis.data.values())
 
 
-async def test_traffic_cache_is_split_by_five_minutes(compute, routes_api, clock):
+async def test_answers_must_not_be_stored_by_clients(compute, routes_api):
     routes_api.return_value = answer(google_route())
-    await compute()
-    clock.now = NOW + timedelta(minutes=5)
-    await compute()
-    assert routes_api.call_count == 2
+    assert (await compute()).headers["Cache-Control"] == "no-store"
 
 
-async def test_cache_without_traffic_ignores_the_departure(compute, routes_api, clock, redis):
-    routes_api.return_value = answer(google_route())
-    await compute(traffic=False)
-    clock.now = NOW + timedelta(hours=5)
-    assert (await compute(traffic=False)).json()["cached"] is True
-    assert 86_400 in redis.expiry.values()
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"destination": GALLE},
-        {"avoid": {"tolls": True}},
-        {"travel_mode": "WALK"},
-        {"include_steps": True},
-        {"alternatives": False},
-    ],
-)
-async def test_different_requests_do_not_share_a_cache_entry(compute, routes_api, change):
-    routes_api.return_value = answer(google_route())
-    await compute()
-    assert (await compute(**change)).json()["cached"] is False
-
-
-async def test_no_route_is_404_and_remembered(compute, routes_api):
+async def test_no_route_is_404(compute, routes_api):
     routes_api.return_value = answer()
-    for _ in range(2):
-        response = await compute()
-        assert (response.status_code, response.json()["type"]) == (404, "route_not_found")
-    assert routes_api.call_count == 1
+    response = await compute()
+    assert (response.status_code, response.json()["type"]) == (404, "route_not_found")
 
 
 @pytest.mark.parametrize(
@@ -293,13 +261,12 @@ async def test_temporary_failure_is_retried_once(compute, routes_api, failure, b
     assert len(billed) == 1
 
 
-async def test_lasting_failure_is_502_and_not_cached(compute, routes_api, billed, redis):
+async def test_lasting_failure_is_502(compute, routes_api, billed):
     routes_api.return_value = httpx.Response(503)
     response = await compute()
     assert (response.status_code, response.json()["type"]) == (502, "provider_failed")
     assert routes_api.call_count == 2
     assert billed == []
-    assert not any(key.startswith("cache:") for key in redis.data)
 
 
 async def test_slow_provider_is_cut_off(compute, routes_api, monkeypatch):
@@ -400,8 +367,8 @@ async def test_matrix(matrix, matrix_api, billed):
     ]
     assert "status" in matrix_api.calls.last.request.headers["X-Goog-FieldMask"].split(",")
     assert billed == [("routes.compute_route_matrix.essentials", 2)]
-    assert (await matrix([COLOMBO, GALLE], [KANDY])).json()["cached"] is True
-    assert (await matrix([GALLE, COLOMBO], [KANDY])).json()["cached"] is False
+    assert (await matrix([COLOMBO, GALLE], [KANDY])).json()["cached"] is False
+    assert matrix_api.call_count == 2
 
 
 async def test_matrix_element_error_is_unreachable(matrix, matrix_api):

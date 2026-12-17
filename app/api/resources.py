@@ -66,8 +66,8 @@ def build_resources(
         cache=cache,
         rate_limiter=RateLimiter(guard, settings),
         # ROUTING_PROVIDER accepts only "google" until another adapter exists.
-        routing=RoutingService(GoogleRoutesProvider(google), cache, settings),
-        places=PlacesService(google, cache, settings),
+        routing=RoutingService(GoogleRoutesProvider(google), settings),
+        places=PlacesService(google),
         discover=DiscoverService(db, cache, settings),
         trips=TripService(db, cache),
         offline=OfflineService(db, StorageService(http, settings)),
