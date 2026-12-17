@@ -9,6 +9,8 @@ Created: 2026-12-17
 Last Modified: 2026-12-17
 """
 
+import sys
+
 import pytest
 
 from app.api.resources import lifespan, open_resources
@@ -40,3 +42,11 @@ async def test_unreachable_database_raises_typed_error(settings):
 async def test_using_an_unopened_pool_is_a_programming_error():
     with pytest.raises(RuntimeError):
         await Database("postgresql://x", max_size=1, timeout_s=1).ping()
+
+
+async def test_httpcore_finds_sniffio():
+    """Without it, every Redis and Google call repeats a slow, failing import."""
+    from httpcore._synchronization import current_async_library
+
+    assert current_async_library() == "asyncio"
+    assert "sniffio" in sys.modules
