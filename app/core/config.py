@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     cache_ttl_place_details_s: int = Field(default=86_400, ge=0)
     cache_ttl_nearby_s: int = Field(default=600, ge=0)
 
+    # Departures later than this get the cheaper request without live traffic.
+    traffic_window_hours: float = Field(default=3, ge=0)
+    # Longer trips (straight line) use Google's slower but more accurate traffic mode.
+    traffic_optimal_min_km: float = Field(default=100, ge=0)
+    # Google bills a matrix per origin-destination pair.
+    matrix_max_elements: int = Field(default=25, ge=1, le=100)
+
     @field_validator("cors_allow_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

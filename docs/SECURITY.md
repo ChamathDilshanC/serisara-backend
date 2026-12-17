@@ -29,7 +29,9 @@ Rotate the Google key every 6 months. `.env.example` holds placeholders only, an
 
 **Implemented:** bodies above 100 KB are rejected before parsing, including chunked ones. CORS is closed unless `CORS_ALLOW_ORIGINS` lists an origin. Validation errors never echo the rejected value. Unexpected errors return a generic message and a request ID, never a stack trace.
 
-**Proposed:** coordinates limited to Sri Lanka plus a margin, at most 10 stops, capped strings. The server never fetches a URL supplied by a user.
+Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unknown fields are refused. The server never fetches a URL supplied by a user. Error details from Google are not passed on, because they can describe the key or its restrictions.
+
+**Proposed:** capped strings in trips and reviews.
 
 ## Rate limiting and client addresses
 
@@ -45,4 +47,4 @@ Limiter keys in Redis contain the user ID or address and expire within about two
 
 ## Google data
 
-Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. The caches therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime is a setting, and zero turns that cache off.
+Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. `POST /v1/trips/{id}/route` also stores a route line and durations with the trip until it is replaced or deleted. The caches and saved routes therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime is a setting, and zero turns that cache off.

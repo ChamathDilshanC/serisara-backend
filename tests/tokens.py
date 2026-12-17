@@ -45,3 +45,11 @@ class Signer:
         if drop:
             del payload[drop]
         return jwt.encode(payload, self.private_key, algorithm="ES256", headers={"kid": self.kid})
+
+
+class SignedIn:
+    """A signed-in caller."""
+
+    def __init__(self, signer: Signer, user_id: uuid.UUID | None = None) -> None:
+        self.user_id = user_id or uuid.uuid4()
+        self.headers = {"Authorization": f"Bearer {signer.token(sub=str(self.user_id))}"}
