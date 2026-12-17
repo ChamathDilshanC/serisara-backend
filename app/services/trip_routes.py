@@ -57,7 +57,7 @@ async def compute_trip_route(
     route = response.routes[0]
 
     async with db.transaction() as connection:
-        await queries.lock_trip(connection, trip_id)
+        await ensure_trip_owner(connection, trip_id, user, lock=True)
         # Saving a route for stops that are no longer there would mislead the user.
         if await queries.fetch_route_inputs(connection, trip_id) != inputs:
             raise ConflictError("The trip changed while its route was computed. Try again.")
@@ -90,7 +90,10 @@ def _to_request(inputs: queries.RouteInputs, language: Language) -> ComputeRoute
             {
                 "origin": {"lat": origin["lat"], "lng": origin["lng"]},
                 "destination": {"lat": destination["lat"], "lng": destination["lng"]},
-                "stops": [dict(stop) for stop in between],
+                "stops": [
+                    {"lat": stop["lat"], "lng": stop["lng"], "dwell_minutes": stop["dwell_minutes"]}
+                    for stop in between
+                ],
                 "travel_mode": trip["travel_mode"],
                 "departure_time": departure,
                 "alternatives": False,

@@ -2,7 +2,7 @@
 
 FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, limits and caches paid map calls, ranks routes, and stores trips and curated places.
 
-**Status:** in development, not deployed. The [API specification](docs/API_SPEC.md) marks which endpoints exist.
+**Status:** every version 1 endpoint is implemented and tested locally. Nothing is deployed, and no real Google call has been made yet.
 
 **Stack:** Python 3.12, FastAPI, Pydantic v2, asyncpg, Supabase Postgres with PostGIS, Upstash Redis, Google Routes and Places APIs, Vercel.
 

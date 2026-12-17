@@ -17,5 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Route computation through the Google Routes API: `POST /v1/routes/compute` with ranked alternatives, traffic delays and arrival times, `POST /v1/routes/matrix`, and `POST /v1/trips/{id}/route`, which saves the result. Another provider can be added behind the same interface.
 - Place autocomplete and details through the Google Places API (New), discovery of curated places near a point or along a route, and reviews.
 - A manual smoke script for real Google requests.
+- Trips: create with idempotency keys, list with cursor pagination, read, change, replace stops and delete.
+- Offline guide packs with signed photo links, `ETag` and 304 answers.
 - Local Redis with an Upstash-compatible proxy (`compose.yaml`).
 - Database tests for constraints, access rules and geographic functions, run in CI on a fresh database.

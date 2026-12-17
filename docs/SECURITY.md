@@ -1,6 +1,6 @@
 # Security
 
-Sections are **Proposed** unless marked otherwise.
+Controls in the code are **Implemented** unless marked otherwise. Everything about hosted environments is **Proposed**, because none exists yet.
 
 ## Authentication and authorization
 
@@ -33,8 +33,6 @@ Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unkn
 
 Free text is capped in length and refused if it contains NUL characters. Google place IDs are restricted to letters, digits, `_` and `-`, so they cannot alter the URL of the provider call.
 
-**Proposed:** capped strings in trips.
-
 ## Rate limiting and client addresses
 
 **Implemented.** Signed-in callers are limited by user ID, anonymous ones by IP address. `X-Vercel-Forwarded-For` is read only when the platform sets `VERCEL=1`, because Vercel's proxy overwrites it. Anywhere else the header could be forged, so the connection's address is used. **Assumption:** nothing can reach the function except through Vercel's proxy. If another proxy is placed in front of Vercel, review this. IPv6 callers are grouped by /64 network.
@@ -49,7 +47,9 @@ Autocomplete sends Google the user's position rounded to about 1 km, not the exa
 
 The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. **Open Question:** check the retention of Vercel's logs before launch.
 
-**Proposed:** trips are private by default.
+Trips are private unless the owner sets `is_public`.
+
+Photo links in offline packs are signed with the service role key on the server and expire after 24 hours. The `place-photos` bucket is public, so the signature protects nothing today; it keeps the contract stable if the bucket becomes private.
 
 ## Google data
 

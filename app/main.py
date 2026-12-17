@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.resources import lifespan
-from app.api.v1 import discover, health, places, routes, trips
+from app.api.v1 import discover, health, offline, places, routes, trips
 from app.core.config import Settings, get_settings
 from app.core.errors import PROBLEM_MEDIA_TYPE, register_error_handlers
 from app.core.logging import configure_logging
@@ -27,7 +27,14 @@ from app.core.middleware import (
 from app.core.security import TokenVerifier
 
 API_VERSION = "0.1.0"
-_ROUTERS = (health.router, routes.router, places.router, discover.router, trips.router)
+_ROUTERS = (
+    health.router,
+    routes.router,
+    places.router,
+    discover.router,
+    trips.router,
+    offline.router,
+)
 
 
 class SerisaraAPI(FastAPI):
@@ -75,13 +82,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             CORSMiddleware,
             allow_origins=settings.cors_allow_origins,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", REQUEST_ID_HEADER],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Idempotency-Key",
+                "If-None-Match",
+                REQUEST_ID_HEADER,
+            ],
             expose_headers=[
                 REQUEST_ID_HEADER,
                 "RateLimit-Limit",
                 "RateLimit-Remaining",
                 "RateLimit-Reset",
                 "Retry-After",
+                "ETag",
+                "Location",
+                "Idempotency-Replayed",
             ],
         )
     app.add_middleware(RequestContextMiddleware)

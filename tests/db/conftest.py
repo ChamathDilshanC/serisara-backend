@@ -70,6 +70,16 @@ class Sandbox:
             category,
         )
 
+    async def add_region(self, name="Ella", status="published") -> uuid.UUID:
+        """Add a region that spans longitude 80.4 to 80.6 and latitude 6.8 to 7.0."""
+        return await self.connection.fetchval(
+            "insert into public.offline_regions (name, bbox, status, version) values ($1, "
+            "extensions.st_makeenvelope(80.4, 6.8, 80.6, 7.0, 4326)::extensions.geography, $2, 3) "
+            "returning id",
+            name,
+            status,
+        )
+
     async def add_trip(self, user_id: uuid.UUID, public=False, stops=0) -> uuid.UUID:
         trip_id = await self.connection.fetchval(
             "insert into public.trips (user_id, title, is_public) "

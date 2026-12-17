@@ -26,9 +26,12 @@ from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
 from app.services.discover import DiscoverService
 from app.services.google import GoogleClient
+from app.services.offline import OfflineService
 from app.services.places import PlacesService
 from app.services.routing.google_routes import GoogleRoutesProvider
 from app.services.routing.service import RoutingService
+from app.services.storage import StorageService
+from app.services.trips import TripService
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,8 @@ class Resources:
     routing: RoutingService
     places: PlacesService
     discover: DiscoverService
+    trips: TripService
+    offline: OfflineService
 
 
 def build_resources(
@@ -64,6 +69,8 @@ def build_resources(
         routing=RoutingService(GoogleRoutesProvider(google), cache, settings),
         places=PlacesService(google, cache, settings),
         discover=DiscoverService(db, cache, settings),
+        trips=TripService(db, cache),
+        offline=OfflineService(db, StorageService(http, settings)),
     )
 
 
