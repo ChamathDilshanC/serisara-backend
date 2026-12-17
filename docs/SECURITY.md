@@ -31,6 +31,12 @@ Rotate the Google key every 6 months. `.env.example` holds placeholders only, an
 
 **Proposed:** coordinates limited to Sri Lanka plus a margin, at most 10 stops, capped strings. The server never fetches a URL supplied by a user.
 
+## Rate limiting and client addresses
+
+**Implemented.** Signed-in callers are limited by user ID, anonymous ones by IP address. `X-Vercel-Forwarded-For` is read only when the platform sets `VERCEL=1`, because Vercel's proxy overwrites it. Anywhere else the header could be forged, so the connection's address is used. **Assumption:** nothing can reach the function except through Vercel's proxy. If another proxy is placed in front of Vercel, review this. IPv6 callers are grouped by /64 network.
+
+Limiter keys in Redis contain the user ID or address and expire within about two minutes (one day for the daily routing limit). Behaviour during an outage is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).
+
 ## Logging and privacy
 
 **Implemented:** logs are JSON lines with a request ID. The access log holds the method, route template, status and duration. It never holds the URL, query string, identifiers or body. A filter redacts fields with sensitive names as a safety net. Client-supplied request IDs are validated before they reach the logs.
@@ -39,4 +45,4 @@ Rotate the Google key every 6 months. `.env.example` holds placeholders only, an
 
 ## Google data
 
-Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. The planned caches therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime will be configurable down to zero.
+Google's terms, checked on 2026-12-17, expressly permit caching place IDs indefinitely and coordinates for up to 30 days. They do not expressly permit caching route lines, durations or place names. The caches therefore need a decision before launch (**Open Question** OQ-003 in the main PRD). Every lifetime is a setting, and zero turns that cache off.

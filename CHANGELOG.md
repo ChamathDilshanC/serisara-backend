@@ -13,4 +13,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Vercel configuration (not deployed).
 - Database schema: 12 tables with constraints, indexes, row level security and explicit grants; nearby, along-route and region refresh functions; storage buckets; seed with translated categories and draft sample places.
 - Supabase access token verification with cached public keys, required and optional sign-in, and trip ownership checks.
+- Rate limits per user, address and in total, with `RateLimit-*` headers; a shared response cache with configurable lifetimes; usage logging for billable calls. No endpoint uses them yet.
+- Local Redis with an Upstash-compatible proxy (`compose.yaml`).
 - Database tests for constraints, access rules and geographic functions, run in CI on a fresh database.

@@ -27,7 +27,8 @@ Rules for working in `serisara-backend`. The canonical policy is the main reposi
 | `app/schemas/` | Pydantic models | nothing from `app` except other schemas |
 | `app/core/` | Config, logging, errors, security, limits, cache | nothing from api, services or db |
 | `supabase/` | Migrations, seed, local configuration | |
-| `tests/` | `unit`, `api`, `db`, `load` | |
+| `tests/` | `unit`, `api`, `db`, `redis`, `load` | |
+| `docs/ADR/` | Decisions that affect only this service | |
 
 Routers never call Google or write SQL. Services never raise HTTP exceptions; they raise typed errors from `app/core/errors.py`.
 
@@ -62,5 +63,5 @@ Routers never call Google or write SQL. Services never raise HTTP exceptions; th
 
 - Cover success, validation, authentication, authorization, provider failure and limits.
 - Mock HTTP at the transport level with `respx`, using documented response shapes.
-- Database tests run against local Supabase. If Docker is missing, report them as blocked, not passed.
+- Database and Redis tests run against local containers. If Docker is missing, report them as blocked, not passed.
 - Never lower a threshold or weaken an assertion to get a green run.
