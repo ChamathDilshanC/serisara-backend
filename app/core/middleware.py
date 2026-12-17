@@ -21,6 +21,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.errors import PayloadTooLargeError, app_error_response, problem_response
 from app.core.logging import get_logger
+from app.core.metrics import start_request_counters
+from app.core.reporting import ErrorReporter
 
 REQUEST_ID_HEADER = "X-Request-ID"
 # A caller-supplied ID ends up in logs, so its characters and length are restricted.
@@ -44,9 +46,10 @@ def _route_template(scope: Scope) -> str:
 class RequestContextMiddleware:
     """Assign a request ID, log each request once and hide unexpected errors."""
 
-    def __init__(self, app: ASGIApp) -> None:
-        """Wrap the next ASGI application."""
+    def __init__(self, app: ASGIApp, report: ErrorReporter | None = None) -> None:
+        """Wrap the next ASGI application. ``report`` receives unexpected errors."""
         self._app = app
+        self._report = report
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Process one connection."""
@@ -60,6 +63,7 @@ class RequestContextMiddleware:
         request_id = incoming if _VALID_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
+        counters = start_request_counters()
         started = time.perf_counter()
         status = 0
 
@@ -75,18 +79,22 @@ class RequestContextMiddleware:
 
         try:
             await self._app(scope, receive, send_with_request_id)
-        except Exception:
+        except Exception as error:
             logger.exception("request.failed")
-            if status:
-                # Headers are already sent, so the client must see a broken response.
+            is_started = bool(status)
+            if not is_started:
+                response = problem_response(
+                    status=500,
+                    code="internal_error",
+                    title="Internal server error",
+                    detail="An unexpected error occurred. Quote the request ID when reporting it.",
+                )
+                await response(scope, receive, send_with_request_id)
+            if self._report:
+                await self._report(error, request_id, _route_template(scope))
+            if is_started:
+                # Headers were already sent, so the client must see a broken response.
                 raise
-            response = problem_response(
-                status=500,
-                code="internal_error",
-                title="Internal server error",
-                detail="An unexpected error occurred. Quote the request ID when reporting it.",
-            )
-            await response(scope, receive, send_with_request_id)
         finally:
             logger.info(
                 "request.completed",
@@ -94,6 +102,7 @@ class RequestContextMiddleware:
                 route=_route_template(scope),
                 status=status,
                 duration_ms=round((time.perf_counter() - started) * 1000, 1),
+                **counters,
             )
 
 

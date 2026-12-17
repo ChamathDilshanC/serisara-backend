@@ -25,6 +25,7 @@ from upstash_ratelimit.limiter import Response as LimitResult
 from app.core.config import Settings
 from app.core.errors import RateLimitedError, ServiceUnavailableError
 from app.core.logging import get_logger
+from app.core.metrics import count
 from app.core.redis import RedisGuard, RedisUnavailableError
 from app.core.security import CurrentUser, OptionalUser, User
 
@@ -146,6 +147,7 @@ def _headers(result: LimitResult) -> dict[str, str]:
 
 def _rejected(group: Group, scope: str, result: LimitResult) -> RateLimitedError:
     logger.info("rate_limit.rejected", group=group, scope=scope)
+    count("rate_limited")
     seconds = _seconds_until(result.reset)
     return RateLimitedError(
         f"Try again in {seconds} seconds.",

@@ -20,6 +20,7 @@ from pydantic import SecretStr
 
 from app.core.errors import ProviderError, ProviderQuotaError
 from app.core.logging import get_logger
+from app.core.metrics import count
 
 logger = get_logger(__name__)
 
@@ -94,13 +95,16 @@ class GoogleClient:
             except (TimeoutError, httpx.TransportError) as error:
                 outcome = type(error).__name__
             finally:
+                elapsed_ms = round((time.monotonic() - started) * 1000)
+                count("provider_calls")
+                count("provider_ms", elapsed_ms)
                 logger.info(
                     "provider.call",
                     provider="google",
                     operation=operation,
                     outcome=outcome,
                     attempt=attempt,
-                    duration_ms=round((time.monotonic() - started) * 1000, 1),
+                    duration_ms=elapsed_ms,
                 )
             if attempt < _MAX_ATTEMPTS:
                 await asyncio.sleep(random.uniform(0.05, 0.25))  # noqa: S311  # jitter, not security
