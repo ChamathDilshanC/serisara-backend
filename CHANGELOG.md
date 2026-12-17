@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- Guide for reaching the local backend from a phone in the same Wi-Fi.
 - Review file for the Sinhala and Tamil texts with export and import (`scripts/i18n_review.py`).
 - Drafts of the terms of use and the privacy policy in English, Sinhala and Tamil, served at `/legal/terms` and `/legal/privacy`. They wait for the owner's review.
 - Account deletion: `POST /v1/me/deletion-code`, `DELETE /v1/me` and the web page `/account/delete` in English, Sinhala and Tamil. Removes files, all rows, Redis entries, the sign-in user and its audit log. See [ADR 0003](docs/ADR/0003-account-deletion.md).
