@@ -11,9 +11,9 @@ Last Modified: 2026-12-17
 """
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, HttpUrl, SecretStr, field_validator
+from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     google_maps_server_key: SecretStr
     upstash_redis_rest_url: HttpUrl
     upstash_redis_rest_token: SecretStr
+    # True only for the local Redis in compose.yaml.
+    upstash_emulator: bool = False
     sentry_dsn: SecretStr | None = None
     routing_provider: Literal["google"] = "google"
 
@@ -45,6 +47,22 @@ class Settings(BaseSettings):
     db_timeout_s: float = Field(default=5.0, gt=0)
     redis_timeout_s: float = Field(default=1.0, gt=0)
 
+    rate_limit_routes_per_minute: int = Field(default=30, gt=0)
+    rate_limit_routes_per_day: int = Field(default=300, gt=0)
+    rate_limit_autocomplete_per_minute: int = Field(default=120, gt=0)
+    rate_limit_place_details_per_minute: int = Field(default=60, gt=0)
+    rate_limit_discover_per_minute: int = Field(default=120, gt=0)
+    rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
+    rate_limit_writes_per_minute: int = Field(default=60, gt=0)
+    rate_limit_global_per_minute: int = Field(default=2000, gt=0)
+
+    # Seconds. Zero turns a cache off, for example if Google's terms require it.
+    cache_ttl_routes_traffic_s: int = Field(default=300, ge=0)
+    cache_ttl_routes_static_s: int = Field(default=86_400, ge=0)
+    cache_ttl_autocomplete_s: int = Field(default=3600, ge=0)
+    cache_ttl_place_details_s: int = Field(default=86_400, ge=0)
+    cache_ttl_nearby_s: int = Field(default=600, ge=0)
+
     @field_validator("cors_allow_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -52,6 +70,12 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _refuse_emulator_when_hosted(self) -> Self:
+        if self.upstash_emulator and self.env in {"staging", "production"}:
+            raise ValueError("upstash_emulator is for local development only")
+        return self
 
     @property
     def supabase_base_url(self) -> str:

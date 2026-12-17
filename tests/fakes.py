@@ -10,8 +10,11 @@ Last Modified: 2026-12-17
 """
 
 import asyncio
+import math
 from contextlib import asynccontextmanager
 from typing import Any
+
+from upstash_ratelimit import FixedWindow, SlidingWindow
 
 
 class FakeRedis:
@@ -19,6 +22,7 @@ class FakeRedis:
 
     def __init__(self) -> None:
         self.data: dict[str, Any] = {}
+        self.expiry: dict[str, int] = {}
         self.error: Exception | None = None
         self.delay_s = 0.0
 
@@ -31,6 +35,31 @@ class FakeRedis:
     async def ping(self) -> str:
         await self._enter()
         return "PONG"
+
+    async def get(self, key: str) -> str | None:
+        await self._enter()
+        return self.data.get(key)
+
+    async def set(self, key: str, value: str, *, ex: int) -> bool:
+        await self._enter()
+        self.data[key] = value
+        self.expiry[key] = ex
+        return True
+
+    async def eval(self, script: str, keys: list[str], args: list[int]) -> int:
+        """Re-implement the two limiter scripts; tests/redis runs the real ones."""
+        await self._enter()
+        if script == FixedWindow.SCRIPT:
+            self.data[keys[0]] = self.data.get(keys[0], 0) + args[1]
+            return self.data[keys[0]]
+        assert script == SlidingWindow.SCRIPT
+        tokens, now, window, rate = args
+        previous = math.floor((1 - now % window / window) * self.data.get(keys[1], 0))
+        current = self.data.get(keys[0], 0)
+        if previous + current >= tokens:
+            return -1
+        self.data[keys[0]] = current + rate
+        return tokens - (current + rate + previous)
 
     async def close(self) -> None:
         return None

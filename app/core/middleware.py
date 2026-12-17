@@ -54,6 +54,8 @@ class RequestContextMiddleware:
             await self._app(scope, receive, send)
             return
 
+        # Dependencies put headers here that must also appear on error responses.
+        scope.setdefault("state", {})
         incoming = Headers(scope=scope).get(REQUEST_ID_HEADER, "")
         request_id = incoming if _VALID_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
         structlog.contextvars.clear_contextvars()
@@ -65,7 +67,10 @@ class RequestContextMiddleware:
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                headers = MutableHeaders(scope=message)
+                headers[REQUEST_ID_HEADER] = request_id
+                for name, value in scope["state"].get("response_headers", {}).items():
+                    headers[name] = value
             await send(message)
 
         try:
