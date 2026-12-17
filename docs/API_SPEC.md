@@ -31,6 +31,12 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 
 Every response carries `X-Request-ID`. Send your own (letters, digits, `.`, `_`, `-`, at most 64 characters) to trace a call; anything else is replaced.
 
+### Authentication
+
+Send the Supabase access token as `Authorization: Bearer <token>`. In the endpoint table, **User** means a valid token is required, **Owner** means the resource must also belong to the caller, and **Optional** means the endpoint works without one.
+
+A missing or invalid token gets 401 with `WWW-Authenticate: Bearer`. Refresh the session and retry once. On 503 `auth_unavailable`, keep the session and retry later.
+
 ### Errors
 
 Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with media type `application/problem+json`. Branch on `type`, not on the text.
@@ -61,7 +67,7 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 429 | `rate_limited` | Limit reached; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
-| 503 | `database_unavailable`, `service_unavailable`, `quota_exhausted` | A dependency is unavailable |
+| 503 | `auth_unavailable`, `database_unavailable`, `service_unavailable`, `quota_exhausted` | A dependency is unavailable |
 
 ### Planned conventions (Proposed)
 

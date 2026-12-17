@@ -4,7 +4,14 @@ Sections are **Proposed** unless marked otherwise.
 
 ## Authentication and authorization
 
-Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS) and checks signature, expiry, audience `authenticated` and issuer. It holds no password and no signing secret. The API checks trip ownership in code.
+**Implemented**, and **Verified** with a real ES256 token from the local Supabase stack:
+
+- Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS): signature, expiry (10 seconds of clock skew), audience `authenticated`, issuer, and a UUID subject. It holds no password and no signing secret.
+- Only ES256 and RS256 are accepted. Unsigned and HS256 tokens are refused, so the Supabase project **must use asymmetric JWT signing keys**.
+- Keys are cached in memory for 10 minutes. An unknown key ID triggers a refetch at most once per 30 seconds, so forged IDs cannot cause a flood. A rotated key can therefore take up to 30 seconds to be accepted; create it as a standby key first.
+- If the keys cannot be fetched, protected endpoints answer 503 `auth_unavailable`, not 401, so apps do not sign users out during an outage.
+- Endpoints with optional sign-in treat an invalid or unverifiable token as anonymous.
+- Trip ownership is checked in code: 404 if the trip is missing, 403 if it belongs to someone else, including public trips. IDs are random, so the difference reveals little.
 
 **Implemented:** row level security on every table protects direct database access from the app. The exact rules are in the [database schema](DATABASE_SCHEMA.md#access-rules). Admin rights come from `app_metadata.role`, which users cannot edit; `user_metadata` is never trusted.
 

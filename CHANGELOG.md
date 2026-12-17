@@ -12,4 +12,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - CI: lint, format, strict types, tests with coverage, dependency audit, secret scan and OpenAPI export.
 - Vercel configuration (not deployed).
 - Database schema: 12 tables with constraints, indexes, row level security and explicit grants; nearby, along-route and region refresh functions; storage buckets; seed with translated categories and draft sample places.
+- Supabase access token verification with cached public keys, required and optional sign-in, and trip ownership checks.
 - Database tests for constraints, access rules and geographic functions, run in CI on a fresh database.
