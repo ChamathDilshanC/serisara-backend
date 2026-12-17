@@ -1,0 +1,77 @@
+[project]
+name = "serisara-api"
+version = "0.1.0"
+description = "Serisara backend: multi-stop trip planning for Sri Lanka"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
+    "polyline>=2.0.5",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
+    "sentry-sdk[fastapi]>=3.1.0",
+    "structlog>=26.1.0",
+    "upstash-ratelimit>=1.2.0",
+    "upstash-redis>=1.10.0",
+]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "asyncpg-stubs>=0.32.0",
+    "mypy>=2.5.0",
+    "openapi-spec-validator>=0.9.0",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.7",
+    "uvicorn>=0.58.0",
+]
+
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "S", "SIM", "RUF", "N", "D", "PT", "T20"]
+# D104, D105, D107: empty packages and dunder methods need no docstring.
+# D212, D415: the project file header does not start with a sentence.
+ignore = ["D104", "D105", "D107", "D212", "D415"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, use dummy secrets, and are described by their names.
+"tests/**" = ["S101", "S105", "S106", "D101", "D102", "D103"]
+"scripts/**" = ["T20"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
