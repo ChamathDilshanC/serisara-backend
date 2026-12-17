@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Changed
 
+- Sign-in emails of the local Supabase carry a 6-digit code instead of a link, and the app's address `serisara://auth` is an allowed redirect.
 - Stops of a trip: `label` is optional for stops with a place, `lat` and `lng` can be null, and `place_name` and `coords_source` are new.
 - Autocomplete sends the query to Google as typed, apart from extra spaces.
 

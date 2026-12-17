@@ -7,6 +7,8 @@ Controls in the code are **Implemented** unless marked otherwise. Everything abo
 **Implemented**, and **Verified** with a real ES256 token from the local Supabase stack:
 
 - Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS): signature, expiry (10 seconds of clock skew), audience `authenticated`, issuer, and a UUID subject. It holds no password and no signing secret.
+- Sign-in by email uses a 6-digit code that works once and for one hour. Supabase limits how often a code can be requested and tried. The email carries no link, so a mail scanner cannot use it up.
+- Google sign-in is prepared but switched off, because no OAuth client exists (**Proposed**).
 - Only ES256 and RS256 are accepted. Unsigned and HS256 tokens are refused, so the Supabase project **must use asymmetric JWT signing keys**.
 - Keys are cached in memory for 10 minutes. An unknown key ID triggers a refetch at most once per 30 seconds, so forged IDs cannot cause a flood. A rotated key can therefore take up to 30 seconds to be accepted; create it as a standby key first.
 - If the keys cannot be fetched, protected endpoints answer 503 `auth_unavailable`, not 401, so apps do not sign users out during an outage.
