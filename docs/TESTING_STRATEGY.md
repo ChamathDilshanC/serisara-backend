@@ -1,6 +1,6 @@
 # Testing strategy
 
-Unit and API tests are **Implemented**. Database and load tests are **Proposed**.
+Unit, API and database tests are **Implemented**. Load tests are **Proposed**.
 
 | Level | Scope | Dependencies |
 | --- | --- | --- |
@@ -10,5 +10,7 @@ Unit and API tests are **Implemented**. Database and load tests are **Proposed**
 | Load | Latency under concurrency | Local server, mocked providers |
 
 API tests call the ASGI application in process through `httpx`, with fakes from `tests/fakes.py` in place of Redis and the database. `tests/conftest.py` sets placeholder settings, so tests never read your `.env`.
+
+Database tests act as the owner, another user, an anonymous caller and an admin by switching role and JWT claims, the way the Supabase API does. Each test runs in a transaction that is rolled back. They need `TEST_DATABASE_URL`; without it they are reported as skipped.
 
 No test calls a paid API. An optional smoke test against Google runs only when started by hand with a local key.

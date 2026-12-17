@@ -4,7 +4,9 @@ Sections are **Proposed** unless marked otherwise.
 
 ## Authentication and authorization
 
-Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS) and checks signature, expiry, audience `authenticated` and issuer. It holds no password and no signing secret. The API checks trip ownership in code, and row level security protects direct database access from the app.
+Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS) and checks signature, expiry, audience `authenticated` and issuer. It holds no password and no signing secret. The API checks trip ownership in code.
+
+**Implemented:** row level security on every table protects direct database access from the app. The exact rules are in the [database schema](DATABASE_SCHEMA.md#access-rules). Admin rights come from `app_metadata.role`, which users cannot edit; `user_metadata` is never trusted.
 
 ## Secrets
 
