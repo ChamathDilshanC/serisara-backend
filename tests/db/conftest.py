@@ -15,10 +15,18 @@ import json
 import os
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import asyncpg
+import httpx
 import pytest
+
+from app.api.resources import build_resources, publish_resources
+from app.core.config import Settings
+from app.main import create_app
+from tests.fakes import FakeRedis
+from tests.tokens import SignedIn, Signer
 
 DSN = os.environ.get("TEST_DATABASE_URL")
 
@@ -104,6 +112,18 @@ class Sandbox:
                 await self.connection.execute(query, *args)
 
 
+class SandboxDatabase:
+    """Runs service code inside the test's rolled-back transaction."""
+
+    def __init__(self, connection) -> None:
+        self._connection = connection
+
+    @asynccontextmanager
+    async def transaction(self, *, readonly: bool = False):
+        async with self._connection.transaction():
+            yield self._connection
+
+
 @pytest.fixture
 async def sandbox() -> AsyncIterator[Sandbox]:
     connection = await asyncpg.connect(DSN)
@@ -114,3 +134,29 @@ async def sandbox() -> AsyncIterator[Sandbox]:
     finally:
         await transaction.rollback()
         await connection.close()
+
+
+@pytest.fixture
+def sandbox_db(sandbox: Sandbox) -> SandboxDatabase:
+    return SandboxDatabase(sandbox.connection)
+
+
+@pytest.fixture
+async def api(
+    settings: Settings, redis: FakeRedis, sandbox_db: SandboxDatabase
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Call the real application, with its queries inside the sandbox transaction."""
+    application = create_app(settings)
+    transport = httpx.ASGITransport(app=application)
+    async with (
+        httpx.AsyncClient() as http,
+        httpx.AsyncClient(transport=transport, base_url="http://api.test") as caller,
+    ):
+        publish_resources(application, build_resources(settings, http, redis, sandbox_db))
+        yield caller
+
+
+@pytest.fixture
+async def owner(sandbox: Sandbox, signer: Signer) -> SignedIn:
+    """A signed-in caller that exists in the database."""
+    return SignedIn(signer, await sandbox.add_user())

@@ -14,7 +14,6 @@ import io
 import json
 import os
 import urllib.error
-import uuid
 
 _ENV = {
     "ENV": "test",
@@ -38,7 +37,7 @@ from app.api.resources import build_resources, publish_resources  # noqa: E402
 from app.core.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.fakes import FakeDatabase, FakeRedis  # noqa: E402
-from tests.tokens import Signer  # noqa: E402
+from tests.tokens import SignedIn, Signer  # noqa: E402
 
 
 @pytest.fixture
@@ -106,14 +105,6 @@ def jwks(monkeypatch, signer: Signer) -> FakeKeyEndpoint:
 
     monkeypatch.setattr(client.urllib.request, "build_opener", build_opener)
     return endpoint
-
-
-class SignedIn:
-    """A signed-in caller for API tests."""
-
-    def __init__(self, signer: Signer) -> None:
-        self.user_id = uuid.uuid4()
-        self.headers = {"Authorization": f"Bearer {signer.token(sub=str(self.user_id))}"}
 
 
 @pytest.fixture

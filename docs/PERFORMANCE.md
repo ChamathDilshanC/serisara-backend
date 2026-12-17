@@ -13,7 +13,7 @@ No measurement exists yet. Targets are goals, not results.
 
 ## Cache
 
-The cache module, key rules and lifetimes are **Implemented**. Each row becomes active with its endpoint; see the [API specification](API_SPEC.md).
+The cache module, key rules and lifetimes are **Implemented**. The route caches are in use; the other rows become active with their endpoints, see the [API specification](API_SPEC.md).
 
 | What | Key is built from | Lifetime | Setting |
 | --- | --- | --- | --- |
@@ -26,6 +26,8 @@ The cache module, key rules and lifetimes are **Implemented**. Each row becomes 
 - A lifetime of 0 turns that cache off.
 - Coordinates are rounded to 4 decimals, about 11 m. Keys are hashed, so locations and search text are not readable in them.
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
+- Labels and arrival times are calculated after the cache, so they are always current. "No route" is cached as well, failures are not.
+- The matrix uses the two route lifetimes.
 - Entries expire; nothing is invalidated by hand. Newly published places can take up to 10 minutes to appear nearby.
 
 ## Rate limits
@@ -46,8 +48,29 @@ The cache module, key rules and lifetimes are **Implemented**. Each row becomes 
 - The original design also listed anonymous limits for autocomplete and place details, but its endpoint table requires sign-in there. Sign-in wins, because these calls cost money.
 - The reason for the last column is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).
 
-## Cost controls (Proposed)
+## Provider calls
 
-Strict field masks, traffic only for near-term departures, opt-in stop optimisation, autocomplete session tokens, per-user caps, Google quotas and budget alerts, and a usage record for every billable call.
+**Implemented.** Each attempt is limited to 6 seconds and a call to 9 seconds in total. Timeouts, connection errors and 5xx answers are retried once after 50 to 250 ms. Any 4xx answer, including 429, is final. Every attempt is logged as `provider.call` with operation, outcome and duration.
 
-Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**, not yet used by an endpoint). If the write fails, the log line keeps the SKUs.
+## Cost controls
+
+**Implemented:**
+
+- Strict field masks. Steps are requested only if asked for.
+- Live traffic only for departures within `TRAFFIC_WINDOW_HOURS` (3). The slower, more accurate traffic mode is used from `TRAFFIC_OPTIMAL_MIN_KM` (100 km, straight line).
+- Stop optimisation only on request and with at least 2 stops.
+- At most `MATRIX_MAX_ELEMENTS` (25) pairs per matrix.
+- Per-user caps and a usage record for every billable call.
+
+| Recorded SKU | When |
+| --- | --- |
+| `routes.compute_routes.essentials` | No traffic, no optimisation |
+| `routes.compute_routes.pro` | Live traffic or stop optimisation |
+| `routes.compute_routes.enterprise` | `TWO_WHEELER` |
+| `routes.compute_route_matrix.*` | Same tiers; units are origin-destination pairs |
+
+The names are this service's own. The tiers follow Google's documentation as read on 2026-12-17; check them against the first invoice.
+
+**Proposed:** autocomplete session tokens. Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
+
+Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.
