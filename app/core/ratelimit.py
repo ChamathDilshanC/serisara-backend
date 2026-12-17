@@ -10,12 +10,15 @@ Created: 2026-12-17
 Last Modified: 2026-12-17
 """
 
+import hashlib
 import ipaddress
 import math
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 
 from fastapi import Request
 from upstash_ratelimit import FixedWindow, SlidingWindow
@@ -32,7 +35,9 @@ from app.core.security import CurrentUser, OptionalUser, User
 logger = get_logger(__name__)
 
 _MINUTE_S = 60
+_HOUR_S = 3_600
 _DAY_S = 86_400
+_SCAN_COUNT = 1_000
 
 
 class Group(StrEnum):
@@ -43,6 +48,8 @@ class Group(StrEnum):
     PLACE_DETAILS = "place-details"
     DISCOVER = "discover"
     WRITES = "writes"
+    DELETION_CODE = "deletion-code"
+    DELETION = "deletion"
     DEFAULT = "default"
 
 
@@ -52,7 +59,10 @@ class Policy:
 
     signed_in: tuple[Ratelimit, ...]
     anonymous: tuple[Ratelimit, ...] = ()
-    # Paid calls must not run without a working limit; everything else should stay up.
+    # For the web page, where the email address is known but not proven.
+    per_email: tuple[Ratelimit, ...] = ()
+    # Paid calls and guesses of a code must not run without a working limit; everything else
+    # should stay up.
     fail_closed: bool = False
 
 
@@ -68,6 +78,14 @@ class RateLimiter:
 
         def per_day(name: str, limit: int) -> Ratelimit:
             return Ratelimit(guard.client, FixedWindow(limit, _DAY_S), prefix=f"rl:{name}-day")
+
+        def per_hour(name: str, limit: int) -> Ratelimit:
+            return Ratelimit(guard.client, SlidingWindow(limit, _HOUR_S), prefix=f"rl:{name}")
+
+        def deletion(name: str, limit: int) -> Policy:
+            own = (per_hour(name, limit),)
+            web = (per_hour(f"{name}-web", settings.rate_limit_deletion_web_per_hour),)
+            return Policy(signed_in=own, anonymous=web, per_email=own, fail_closed=True)
 
         self._policies = {
             Group.ROUTES: Policy(
@@ -94,14 +112,22 @@ class RateLimiter:
                 (per_minute("discover", settings.rate_limit_discover_anonymous_per_minute),),
             ),
             Group.WRITES: Policy((per_minute("writes", settings.rate_limit_writes_per_minute),)),
+            Group.DELETION_CODE: deletion(
+                "deletion-code", settings.rate_limit_deletion_codes_per_hour
+            ),
+            Group.DELETION: deletion("deletion", settings.rate_limit_deletions_per_hour),
             Group.DEFAULT: Policy(()),
         }
         self._global = Ratelimit(
             guard.client, FixedWindow(settings.rate_limit_global_per_minute, _MINUTE_S), "rl:global"
         )
 
-    async def check(self, group: Group, user: User | None, ip: str) -> dict[str, str]:
+    async def check(
+        self, group: Group, user: User | None, ip: str, *, email: str | None = None
+    ) -> dict[str, str]:
         """Count one request and return the ``RateLimit-*`` headers for the response.
+
+        ``email`` adds the limits per address of a person who is not signed in.
 
         The caller's own limits are checked before the global one, so a blocked caller
         cannot use up the shared budget.
@@ -111,11 +137,15 @@ class RateLimiter:
             ServiceUnavailableError: If Redis is down and the group fails closed.
         """
         policy = self._policies[group]
-        limits = policy.signed_in if user else policy.anonymous
-        identity = str(user.id) if user else ip
+        if user:
+            limits = [(limit, str(user.id)) for limit in policy.signed_in]
+        else:
+            limits = [(limit, ip) for limit in policy.anonymous]
+            if email is not None:
+                limits += [(limit, _email_identity(email)) for limit in policy.per_email]
         tightest: LimitResult | None = None
         try:
-            for limit in limits:
+            for limit, identity in limits:
                 result = await self._count(limit, identity)
                 if not result.allowed:
                     raise _rejected(group, "caller", result)
@@ -128,14 +158,38 @@ class RateLimiter:
             logger.warning("rate_limit.unavailable", group=group, fail_closed=policy.fail_closed)
             if policy.fail_closed:
                 raise ServiceUnavailableError(
-                    "Routing is paused because usage limits cannot be checked. Try again shortly.",
+                    "This is paused because usage limits cannot be checked. Try again shortly.",
                     code="rate_limiter_unavailable",
                     headers={"Retry-After": "10"},
                 ) from None
         return _headers(tightest) if tightest else {}
 
+    async def forget(self, user_id: uuid.UUID, email: str | None) -> None:
+        """Delete the counters of a deleted account.
+
+        An outage is ignored, because every counter expires within a day anyway.
+        """
+        client = self._guard.client
+        identities = [str(user_id)] + ([_email_identity(email)] if email else [])
+        try:
+            for identity in identities:
+                cursor = None
+                while cursor != 0:
+                    pattern = f"rl:*:{identity}:*"
+                    scan = partial(client.scan, cursor or 0, match=pattern, count=_SCAN_COUNT)
+                    cursor, keys = await self._guard.run(scan)
+                    if keys:
+                        await self._guard.run(partial(client.delete, *keys))
+        except RedisUnavailableError:
+            logger.warning("rate_limit.counters_kept")
+
     async def _count(self, limit: Ratelimit, identity: str) -> LimitResult:
         return await self._guard.run(lambda: limit.limit(identity))
+
+
+def _email_identity(email: str) -> str:
+    """Hash an address, so that Redis never holds it in a readable form."""
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()
 
 
 def _seconds_until(reset: float) -> int:

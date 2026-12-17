@@ -25,6 +25,10 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | POST | `/v1/trips/{id}/route` | Owner | Compute the route | Implemented |
 | GET | `/v1/offline/regions` | User | Guide packs | Implemented |
 | GET | `/v1/offline/regions/{id}/bundle` | User | One pack's content | Implemented |
+| POST | `/v1/me/deletion-code` | User | Email a code to delete my account | Implemented |
+| DELETE | `/v1/me` | User | Delete my account | Implemented |
+
+The web page [`/account/delete`](#web-page-accountdelete) is HTML for people and not part of the contract.
 
 ## Conventions
 
@@ -74,6 +78,7 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 422 | `matrix_too_large` | Too many origin-destination pairs |
 | 422 | `invalid_polyline` | The route line cannot be decoded |
 | 422 | `idempotency_key_reused` | The key belongs to another request body |
+| 422 | `invalid_code` | The code to delete the account is wrong, used or expired |
 | 422 | `unknown_place` | A stop refers to a curated place that does not exist |
 | 429 | `rate_limited` | Limit reached; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
@@ -404,3 +409,29 @@ At most 500 places, 3 photos and 5 tips per place.
 2. On 200, download the photos before `urls_expire_at` (24 hours), then store the new `ETag`. If some photos failed, repeat the request **without** `If-None-Match` to get new links.
 
 The version rises when an administrator runs `refresh_offline_region`. Edited places reach devices only after that.
+
+## Account deletion
+
+Deletion is immediate and cannot be undone. What is removed, and why in this way, is in [ADR 0003](ADR/0003-account-deletion.md).
+
+### `POST /v1/me/deletion-code`
+
+Has no body. Emails a 6-digit code to the account's address and answers 204. The code works once, for one hour. At most three codes per user and hour; Supabase also asks for a pause between two emails and answers 429 in the meantime.
+
+### `DELETE /v1/me`
+
+```json
+{"code": "123456"}
+```
+
+Answers 204 when everything is gone. Then discard the session and everything stored on the device.
+
+- A wrong, used or expired code gets 422 `invalid_code`. At most five tries per user and hour.
+- **Repeating is safe.** If the account no longer exists, the answer is 204 again, whatever the code. If a step failed (503), the account still exists: ask for a new code and repeat.
+- An access token stays valid until it expires. Requests that would store something then get 401.
+
+### Web page `/account/delete`
+
+For people who no longer have the app. `GET /account/delete` shows a form in English, Sinhala or Tamil (`?lang=en`, `si` or `ta`; otherwise the browser's language). It asks for the email address, then for the code and a confirmation. It needs no script and no cookie.
+
+The answers are the same whether or not the address has an account. Limits per hour: three codes and five tries per email address, and ten of each per IP address.

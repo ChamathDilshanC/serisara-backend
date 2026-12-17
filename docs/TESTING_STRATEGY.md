@@ -14,6 +14,8 @@ API tests call the ASGI application in process through `httpx`, with fakes from 
 
 Database tests act as the owner, another user, an anonymous caller and an admin by switching role and JWT claims, the way the Supabase API does. Each test runs in a transaction that is rolled back. They need `TEST_DATABASE_URL`; without it they are reported as skipped.
 
+Account deletion is tested against the real tables, with Supabase Auth and Storage replaced at the HTTP level by stand-ins that change the same database. The test searches every table of the schemas `public`, `auth` and `storage` for the deleted user.
+
 Redis tests run the real limiter scripts against Redis behind an Upstash-compatible proxy. The scripts start with a flag only Upstash accepts, so the local client removes that line (`UPSTASH_EMULATOR`). They need `TEST_UPSTASH_URL`. Behaviour on hosted Upstash itself is **not verified** yet.
 
 No test calls a paid API. The manual script below sends three real, billed requests to Google. It does nothing unless `GOOGLE_MAPS_SERVER_KEY` is set in the shell, CI never runs it, and it has **not been run** against Google yet.

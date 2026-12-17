@@ -57,8 +57,34 @@ async def test_concurrent_requests_cannot_exceed_the_limit(guard, settings):
     assert sum(isinstance(result, RateLimitedError) for result in results) == 15
 
 
+async def test_counters_of_a_deleted_user_are_removed(guard, settings):
+    limiter = RateLimiter(guard, settings)
+    gone, other = (User(id=uuid.uuid4(), role="authenticated") for _ in range(2))
+    email = f"{gone.id}@example.test"
+    for user in (gone, other):
+        await limiter.check(Group.ROUTES, user, "ip")
+    await limiter.check(Group.DELETION, None, "192.0.2.1", email=email)
+
+    async def keys(match: str) -> list[str]:
+        found, cursor = [], None
+        while cursor != 0:
+            cursor, page = await guard.client.scan(cursor or 0, match=match)
+            found += page
+        return found
+
+    assert len(await keys(f"rl:*:{gone.id}:*")) == 2
+    emails_before = len(await keys("rl:deletion:*"))
+    await limiter.forget(gone.id, email)
+    assert await keys(f"rl:*:{gone.id}:*") == []
+    assert len(await keys("rl:deletion:*")) == emails_before - 1
+    assert len(await keys(f"rl:*:{other.id}:*")) == 2
+
+
 async def test_cache_round_trip_and_expiry(guard):
     cache, key = Cache(guard), cache_key("test", id=uuid.uuid4().hex)
+    await cache.set(key, Item(name="x"), 60)
+    await cache.delete([key])
+    assert await cache.get(key, Item) is None
     await cache.set(key, Item(name="නුවර"), 1)
     assert await cache.get(key, Item) == Item(name="නුවර")
     await asyncio.sleep(1.3)

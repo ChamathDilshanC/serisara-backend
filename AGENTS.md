@@ -22,6 +22,7 @@ Rules for working in `serisara-backend`. The canonical policy is the main reposi
 | Path | Responsibility | May import |
 | --- | --- | --- |
 | `app/api/v1/` | HTTP only: parse, authenticate, limit, call a service, shape the response | services, schemas, core |
+| `app/api/pages/` | HTML pages for people: form in, page out. No scripts, every text escaped, texts in JSON files | services, schemas, core |
 | `app/services/` | Business rules, provider adapters | db, schemas, core |
 | `app/db/` | Pool and SQL | core |
 | `app/schemas/` | Pydantic models | nothing from `app` except other schemas |

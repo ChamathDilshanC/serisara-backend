@@ -15,6 +15,7 @@ Last Modified: 2026-12-17
 
 import hashlib
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -78,5 +79,14 @@ class Cache:
         payload = value.model_dump_json()
         try:
             await self._guard.run(lambda: self._guard.client.set(key, payload, ex=ttl_s))
+        except RedisUnavailableError:
+            return
+
+    async def delete(self, keys: Sequence[str]) -> None:
+        """Remove entries. During an outage they stay until their lifetime ends."""
+        if not keys:
+            return
+        try:
+            await self._guard.run(lambda: self._guard.client.delete(*keys))
         except RedisUnavailableError:
             return

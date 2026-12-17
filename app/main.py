@@ -15,8 +15,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
+from app.api.pages import account_deletion
 from app.api.resources import lifespan
-from app.api.v1 import discover, health, offline, places, routes, trips
+from app.api.v1 import discover, health, me, offline, places, routes, trips
 from app.core.config import Settings, get_settings
 from app.core.errors import PROBLEM_MEDIA_TYPE, register_error_handlers
 from app.core.logging import configure_logging
@@ -40,6 +41,7 @@ _ROUTERS = (
     discover.router,
     trips.router,
     offline.router,
+    me.router,
 )
 
 
@@ -110,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware, report=create_error_reporter(settings))
     for router in _ROUTERS:
         app.include_router(router, prefix="/v1")
+    app.include_router(account_deletion.router)
     return app
 
 

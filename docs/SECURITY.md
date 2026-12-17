@@ -7,7 +7,7 @@ Controls in the code are **Implemented** unless marked otherwise. Everything abo
 **Implemented**, and **Verified** with a real ES256 token from the local Supabase stack:
 
 - Users sign in with Supabase Auth. The API verifies the bearer token against the project's public keys (JWKS): signature, expiry (10 seconds of clock skew), audience `authenticated`, issuer, and a UUID subject. It holds no password and no signing secret.
-- Sign-in by email uses a 6-digit code that works once and for one hour. Supabase limits how often a code can be requested and tried. The email carries no link, so a mail scanner cannot use it up.
+- Sign-in by email uses a 6-digit code that works once and for one hour. Supabase limits how often a code can be requested and tried. The email carries no link, so a mail scanner cannot use it up. The same code confirms an account deletion, and the email says so.
 - Google sign-in is prepared but switched off, because no OAuth client exists (**Proposed**).
 - Only ES256 and RS256 are accepted. Unsigned and HS256 tokens are refused, so the Supabase project **must use asymmetric JWT signing keys**.
 - Keys are cached in memory for 10 minutes. An unknown key ID triggers a refetch at most once per 30 seconds, so forged IDs cannot cause a flood. A rotated key can therefore take up to 30 seconds to be accepted; create it as a standby key first.
@@ -16,6 +16,17 @@ Controls in the code are **Implemented** unless marked otherwise. Everything abo
 - Trip ownership is checked in code: 404 if the trip is missing, 403 if it belongs to someone else, including public trips. IDs are random, so the difference reveals little.
 
 **Implemented:** row level security on every table protects direct database access from the app. The exact rules are in the [database schema](DATABASE_SCHEMA.md#access-rules). Admin rights come from `app_metadata.role`, which users cannot edit; `user_metadata` is never trusted.
+
+## Account deletion
+
+**Implemented**, and **Verified** end to end against a local Supabase with real codes, files and sessions: afterwards no row in the schemas `public`, `auth` and `storage` mentioned the user ID or the email address. The decisions are in [ADR 0003](ADR/0003-account-deletion.md).
+
+- The access token alone is not enough. A code from the account's email address is needed as well.
+- Codes have 6 digits and work once. Tries are limited to five per hour and account, and stop completely if limits cannot be checked. The web page has its own five per email address.
+- The web page never tells whether an address has an account: text, status and headers are the same, and the email is sent after the response. Locally, 10 requests each took 16.6 ms (known address) and 14.8 ms (unknown), within the noise. **Not verified** on Vercel, where the platform could hold a response back until the email is sent.
+- Every request to Supabase Auth comes from the server's address, and Supabase limits requests per address. The limits for sign-in and verification of the hosted project must leave room for that.
+- The pages use no script, cookie or external file. A content security policy forbids all of them, and framing.
+- Email addresses are hashed before they become part of a limiter key. The log holds `account_deleted` with its time and request ID, and nothing about the user.
 
 ## Secrets
 
@@ -39,7 +50,7 @@ Free text is capped in length and refused if it contains NUL characters. Google 
 
 **Implemented.** Signed-in callers are limited by user ID, anonymous ones by IP address. `X-Vercel-Forwarded-For` is read only when the platform sets `VERCEL=1`, because Vercel's proxy overwrites it. Anywhere else the header could be forged, so the connection's address is used. **Assumption:** nothing can reach the function except through Vercel's proxy. If another proxy is placed in front of Vercel, review this. IPv6 callers are grouped by /64 network.
 
-Limiter keys in Redis contain the user ID or address and expire within about two minutes (one day for the daily routing limit). Behaviour during an outage is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).
+Limiter keys in Redis contain the user ID, the IP address or a hash of an email address. They expire within about two minutes, two hours (account deletion) or one day (daily limits), and those of a user are removed with the account. Behaviour during an outage is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).
 
 ## Logging and privacy
 

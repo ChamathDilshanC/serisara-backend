@@ -2,7 +2,7 @@
 Module: storage.py
 
 Description:
-    Creates signed download links through the Supabase Storage API.
+    Creates signed download links and deletes files through the Supabase Storage API.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
@@ -50,7 +50,12 @@ class StorageService:
         """
         if not paths:
             return {}
-        items = await self._request(bucket, {"expiresIn": expires_in_s, "paths": list(paths)})
+        body = {"expiresIn": expires_in_s, "paths": list(paths)}
+        content = await self._request("sign", "POST", f"/object/sign/{bucket}", body)
+        try:
+            items = _ITEMS.validate_json(content)
+        except ValidationError as error:
+            raise _failed("sign", error) from error
         signed = {
             item.path: self._base + item.signed_url
             for item in items
@@ -60,22 +65,34 @@ class StorageService:
             logger.warning("storage.files_missing", bucket=bucket, count=missing)
         return signed
 
-    async def _request(self, bucket: str, body: dict[str, Any]) -> list[_SignedItem]:
+    async def remove(self, bucket: str, paths: Sequence[str]) -> None:
+        """Delete files. Those that do not exist are ignored.
+
+        Raises:
+            ServiceUnavailableError: If the storage service fails.
+        """
+        # Deleting the rows in Postgres instead would leave the files behind.
+        await self._request("remove", "DELETE", f"/object/{bucket}", {"prefixes": list(paths)})
+
+    async def _request(self, operation: str, method: str, path: str, body: dict[str, Any]) -> bytes:
         key = self._key.get_secret_value()
         try:
-            response = await self._http.post(
-                f"{self._base}/object/sign/{bucket}",
+            response = await self._http.request(
+                method,
+                self._base + path,
                 headers={"Authorization": f"Bearer {key}", "apikey": key},
                 json=body,
                 timeout=_TIMEOUT_S,
             )
             response.raise_for_status()
-            return _ITEMS.validate_json(response.content)
-        except (httpx.HTTPError, ValidationError) as error:
-            status = (
-                error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
-            )
-            logger.error("storage.sign_failed", error=type(error).__name__, status=status)
-            raise ServiceUnavailableError(
-                "Photos are unavailable. Try again shortly.", code="storage_unavailable"
-            ) from error
+        except httpx.HTTPError as error:
+            raise _failed(operation, error) from error
+        return response.content
+
+
+def _failed(operation: str, error: Exception) -> ServiceUnavailableError:
+    status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+    logger.error(f"storage.{operation}_failed", error=type(error).__name__, status=status)
+    return ServiceUnavailableError(
+        "Files are unavailable. Try again shortly.", code="storage_unavailable"
+    )

@@ -27,9 +27,10 @@ These steps need your accounts. Do them once per environment, staging first.
 
 1. **Supabase:** create a project in Singapore and switch it to asymmetric JWT signing keys. Link it with `npx supabase link`, review `npx supabase db push --dry-run`, then run `npx supabase db push`. Do not push `seed.sql`: it holds sample places. Insert the categories separately. The migrations enable `pg_cron`; check that `select jobname, active from cron.job` lists `purge-google-coordinates`, because Google's terms depend on it.
 2. **Sign-in:** the hosted project does not read `supabase/config.toml`. In the dashboard under Authentication:
-   - Put the content of [sign_in_code.html](../supabase/templates/sign_in_code.html) into both templates, "Confirm sign up" and "Magic link or OTP". With the default templates people get a link instead of the code that the app asks for. Set the code length to 6.
+   - Put the content of [sign_in_code.html](../supabase/templates/sign_in_code.html) into both templates, "Confirm sign up" and "Magic link or OTP". With the default templates people get a link instead of the code that the app asks for. Set the code length to 6. The account deletion uses the same email.
    - Configure your own SMTP server. Supabase's built-in one is meant for tests and sends only a few emails per hour.
    - Add `serisara://auth` to the redirect URLs.
+   - Under Audit Logs, turn off writing to the database, or leave it on: account deletion clears the user's entries either way.
    - For Google: create an OAuth client of the type "Web application" in Google Cloud with the callback address that Supabase shows, then enter its ID and secret in the Google provider.
 3. **Upstash:** create a regional Redis database in Singapore.
 4. **Google Cloud:** enable only the Routes API and Places API (New). Create a server key restricted to those two. Vercel has no fixed outgoing addresses by default, so an IP restriction is not possible without its paid static IP option. Set daily quotas and budget alerts **before** the key is used.
@@ -46,7 +47,8 @@ These steps need your accounts. Do them once per environment, staging first.
    With these values the worst month costs about $60, if every route were by motorbike, the only type with a smaller free amount. Raise a value when real users reach it and the cost is acceptable. Once a quota is used up, the API answers 503 `quota_exhausted` and the app says that the limit of the day is reached. Set budget alerts at 50, 80 and 100 percent of a small amount, such as $10.
 5. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.
 6. **Sentry** (optional): create a project, set `SENTRY_DSN`, and create alerts. Provider quota problems are logged as `provider.quota_exhausted`, not reported to Sentry; use Google's own quota alerts for them.
-7. Check `/v1/health/ready`, sign in with a test user and compute one route.
+7. Check `/v1/health/ready`, sign in with a test user and compute one route. Then delete that user at `/account/delete`.
+8. **Stores:** enter `https://<api-host>/account/delete` as the account deletion link in the Play Console.
 
 ## Release and rollback
 
