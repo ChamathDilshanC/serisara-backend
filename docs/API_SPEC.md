@@ -211,7 +211,7 @@ Only `origin` and `destination` are required; the rest shows the defaults, excep
 }
 ```
 
-- `own_places` are curated places with a word that starts with `q` in their English, Sinhala or Tamil name. **Show them above `suggestions`.** `name` is in the requested language if we have it, otherwise in English. `id` works with `/v1/discover/places/{id}` and as `place_id` of a stop.
+- `own_places` are curated places with a word that starts with `q` in their English, Sinhala or Tamil name or in an alias. **Show them above `suggestions`.** `name` is in the requested language if we have it, otherwise in English. `id` works with `/v1/discover/places/{id}` and as `place_id` of a stop.
 - `suggestions` come from the map provider, only in Sri Lanka. Weak ones can be left out, see [suggestion quality](PERFORMANCE.md#suggestion-quality).
 - Each list has at most five entries. Both can be empty.
 - Every search that is not cached costs one credit. Wait for a pause of about 500 ms between keystrokes, and for at least 3 letters.
