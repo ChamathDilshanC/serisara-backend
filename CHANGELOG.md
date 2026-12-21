@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Changed
 
+- People who sign in with an email code for the first time get a welcome email with their code. Email confirmations are on for this; the hosted project needs "Confirm email" turned on and the new template, see [DEPLOYMENT.md](docs/DEPLOYMENT.md#setup-by-hand).
 - Sign-in emails say that the code can also confirm an account deletion.
 - `api_usage` rows are deleted with the account instead of being kept without the user.
 - Daily limits per user for billed Google calls: 30 routes instead of 300, and new ones for autocomplete (150) and place details (30). They are proposed values for the free version 1 and can be set with `RATE_LIMIT_*_PER_DAY`.
