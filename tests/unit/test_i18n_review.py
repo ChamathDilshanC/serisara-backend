@@ -26,6 +26,7 @@ FILES = (
         for name in ("terms", "privacy")
         for code in ("si", "ta")
     ),
+    Path("supabase/migrations/20261221150100_curated_places.sql"),
     Path("supabase/seed.sql"),
 )
 
@@ -104,6 +105,7 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
         ("category.beach", "it's", "must not contain the sign '"),
         ("place.002", "it's", "must not contain the sign '"),
         ("place.002", "අ" * 121, "only 120 fit"),
+        ("curated_place.015", "ඇල්ල", "correct it with a new one"),
         ("legal.privacy.018.1", "a | b", "must not contain the sign |"),
         ("web.legal.other_terms", "a\nb", "must be one line"),
     ],
@@ -116,6 +118,16 @@ def test_a_wrong_suggestion_stops_everything(copy: Path, key: str, text: str, re
     assert f"{key}, sinhala: " in message
     assert reason in message
     assert contents(copy) == before
+
+
+def test_the_file_holds_every_curated_place() -> None:
+    rows = {row["key"]: row for row in i18n_review.collect_rows()}
+    curated = [row for key, row in rows.items() if key.startswith("curated_place.")]
+    assert len(curated) == 32
+    assert rows["curated_place.013"]["english"] == "Adam's Peak"
+    assert {row["reviewer_notes"] for row in curated} == {
+        "Sinhala reviewed on 2026-12-21, needs Tamil review"
+    }
 
 
 def test_unknown_and_repeated_keys_are_refused() -> None:

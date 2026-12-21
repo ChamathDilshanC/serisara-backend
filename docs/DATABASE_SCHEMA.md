@@ -17,7 +17,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | `profiles` | `id` (the auth user), `display_name`, `avatar_url`, `locale`, timestamps | Created by a trigger on sign-up; `locale` is `en`, `si` or `ta` |
 | `categories` | `id`, `slug`, `name_en`, `name_si`, `name_ta`, `icon` | Unique slug; all three languages required |
 | `places` | `id`, `name`, `name_si`, `name_ta`, `aliases`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `name` is in English, the other two are optional; `aliases` holds up to 10 other names that search also finds but never shows; `status` is `draft` or `published`; unique Google ID |
-| `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `created_at` | Files live in the `place-photos` bucket |
+| `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `license_name`, `license_url`, `source_url`, `created_at` | Files live in the `place-photos` bucket. The licence name, its link and the source page are all empty (our own photo) or all set together with `credit`; links start with `https://` |
 | `place_tips` | `id`, `place_id`, `user_id`, `body`, `lang`, `upvotes`, `created_at` | Authors cannot set `upvotes` |
 | `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
 | `favorites` | `user_id`, `place_id`, `created_at` | Composite primary key |
@@ -99,9 +99,15 @@ A new table with data of a user needs a delete in `app/db/queries/account.py` an
 
 ## Seed data
 
-[supabase/seed.sql](../supabase/seed.sql) adds six categories in English, Sinhala and Tamil, and sample places and a region marked `[SAMPLE]`. The samples are drafts with approximate, unverified coordinates, so the API never returns them. The translations need a native speaker's review (**Open Question**). `db push` does not run the seed on a hosted project unless you add `--include-seed`.
+[supabase/seed.sql](../supabase/seed.sql) adds six categories in English, Sinhala and Tamil, and sample places and a region marked `[SAMPLE]`. The samples are drafts with approximate, unverified coordinates, so the API never returns them. The translations need a native speaker's review (**Open Question**). The migration of the curated places adds the same six categories, because it runs before the seed and on hosted projects. `db push` does not run the seed on a hosted project unless you add `--include-seed`.
 
 Three more categories (attraction, nature, heritage) come from the migration `20261221140000_explore_categories`, so hosted projects get them too. The maintainer approved their Sinhala names on 2026-12-21; the Tamil names need a review.
+
+## Curated places
+
+The migration `20261221150100_curated_places` adds 32 published places with names in three languages, aliases and a description in English. The descriptions are our own words, and nothing was copied in bulk from OpenStreetMap or Google. Each position was checked by hand against Wikidata or a single lookup in OpenStreetMap. The maintainer reviewed the Sinhala names on 2026-12-21; the Tamil names need a review (**Open Question**). Correct a place with a new migration that updates it by `id`.
+
+The places have no photos yet. The API does not return the licence fields of a photo so far, only `url` and `credit`. **Extend the API and the app before publishing a photo whose licence asks for a link to it, such as CC BY or CC BY-SA.**
 
 ## Working with migrations
 
@@ -121,6 +127,20 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run
 ## Rollback
 
 Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. Those from 2026-12-17 were run on a local database on that day; those from 2026-12-21 were not run as written here.
+
+**`20261221150100_curated_places`**: reviews, tips, photos and favourites of these places are deleted with them, and stops of trips lose their link. Setting `status` to `draft` hides them without a loss. The six categories stay.
+
+```sql
+delete from public.places where id::text like '10000000-0000-4000-8000-%';
+```
+
+**`20261221150000_photo_licences`**: licences and sources are lost, so remove the photos of others first.
+
+```sql
+alter table public.place_photos
+  drop constraint place_photos_licence_is_complete,
+  drop column license_name, drop column license_url, drop column source_url;
+```
 
 **`20261221140000_explore_categories`**: fails while a place uses one of the categories, so move those first.
 

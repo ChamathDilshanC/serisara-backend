@@ -150,7 +150,8 @@ class SandboxDatabase:
 
 
 @pytest.fixture
-async def sandbox() -> AsyncIterator[Sandbox]:
+async def migrated() -> AsyncIterator[Sandbox]:
+    """The database as the migrations and the seed leave it."""
     connection = await asyncpg.connect(DSN)
     transaction = connection.transaction()
     await transaction.start()
@@ -159,6 +160,13 @@ async def sandbox() -> AsyncIterator[Sandbox]:
     finally:
         await transaction.rollback()
         await connection.close()
+
+
+@pytest.fixture
+async def sandbox(migrated: Sandbox) -> Sandbox:
+    """The same without the published places of the migration, so a test sees only its own."""
+    await migrated.connection.execute("delete from public.places where status = 'published'")
+    return migrated
 
 
 @pytest.fixture

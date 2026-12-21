@@ -22,7 +22,7 @@ The values in `.env.example` match these local services. Only the Geoapify key a
 
 Emails from the local Supabase, such as sign-in codes, are not sent; read them at <http://127.0.0.1:55324>.
 
-The seeded places are drafts with unverified positions, so the API hides them. To see something in a local app, publish them in your local database:
+The migrations add 32 published places, for example around Kandy, Ella and Galle. The seed adds sample places as drafts with unverified positions, so the API hides them. To see those and the sample offline region too, publish them in your local database:
 
 ```bash
 docker exec supabase_db_serisara psql -U postgres -c "update public.places set status = 'published'; update public.offline_regions set status = 'published'"

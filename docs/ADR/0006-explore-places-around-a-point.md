@@ -37,6 +37,6 @@ Real requests on 2026-12-21 around Ella, Kandy, Galle, Sigiriya and Jaffna showe
 ## Consequences
 
 - A user has credits for about 50 new searches a day, less what routes and place search use.
-- In "All", a famous temple appears only if it is one of our own places. **Add the Temple of the Tooth and the like as curated places.**
+- In "All", a famous temple appears only if it is one of our own places. **Add the Temple of the Tooth and the like as curated places.** Done on 2026-12-21 with the migration `20261221150100_curated_places`.
 - A new place in OpenStreetMap can take 30 days to appear.
 - The rules for duplicates are a compromise: two different places close together with similar names become one.
