@@ -45,7 +45,11 @@ _PLACE_LENGTH = 120
 _CATEGORY = re.compile(r"^  \('([a-z-]+)', '([^']+)', '([^']+)', '([^']+)', '[a-z]+'\)", re.M)
 _PLACE = re.compile(r"^    \('[0-9-]+(\d{3})', '([^']+)', '([^']+)', '([^']+)', '[a-z]+', ", re.M)
 # Shown to the reviewer in the last column, by source.
-_NOTES = {"place": "needs Tamil review"}
+_NOTES = {
+    "place": "needs Tamil review",
+    "terms": "needs Sinhala review, needs Tamil review",
+    "privacy": "needs Sinhala review, needs Tamil review",
+}
 _SEED_NAMES = {"category": _CATEGORY, "place": _PLACE}
 _MARKER = re.compile(r"(#+ |- )?(.*)")
 # What a translation must keep: placeholders, the targets of links, and bold marks.

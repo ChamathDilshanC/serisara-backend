@@ -73,4 +73,4 @@ Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains th
 **Implemented.** This service does not call Google and stores nothing from it ([ADR 0004](ADR/0004-geoapify-for-places-and-routes.md)).
 
 - `GET /v1/discover/along-route` carries a route line in its URL, which Vercel may log. The first app version does not call it. **Open Question:** move the line to a request body before it is used.
-- **Implemented as drafts:** the [terms of use and the privacy policy](../legal/README.md), served at `/legal/terms` and `/legal/privacy`. They describe Geoapify as the source of places and routes, and what Google receives when a route is opened there. The Sinhala and Tamil versions need a review by native speakers. The owner must review them before launch.
+- **Implemented as drafts:** the [terms of use and the privacy policy](../legal/README.md), served at `/legal/terms` and `/legal/privacy`. They describe what Geoapify, MET Norway, Google and Apple receive. The Sinhala and Tamil versions need a review by native speakers. The owner must review them before launch.

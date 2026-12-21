@@ -1,6 +1,6 @@
 # Terms of use and privacy policy
 
-**These are drafts. They were not written or checked by a lawyer.** They describe what the code does on 2026-12-21, together with the mobile app's branch `feat/geoapify-places`.
+**These are drafts. They were not written or checked by a lawyer.** They describe what the code does on 2026-12-21, and what the Explore tab and the weather will do, which are being built now.
 
 | Page | Source | Address |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
    - the plans. The draft uses the official limits of Vercel Pro (logs for 1 day) and Supabase Pro (logs and backups for 7 days), read on 2026-12-17
    - the service that sends the sign-in emails. Name it in the table of section 5
    - who signs a data processing agreement with each service
-3. Have both texts checked, ideally by a lawyer, and the translations by native speakers. The [review file](../i18n-review/README.md) helps with the second part.
+3. Have both texts checked, ideally by a lawyer, and the translations by native speakers. No legal text has had such a review yet; the review file marks them. The [review file](../i18n-review/README.md) helps with the second part.
 4. Set the language to `true` under `is_reviewed`. The note "Draft" disappears from its pages. A test fails if a placeholder is still open then.
 
 ## When something changes
