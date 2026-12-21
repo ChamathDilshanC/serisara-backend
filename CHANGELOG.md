@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- `scripts/smoke_explore.py`: real requests, run by hand, that show what Geoapify Places and MET Norway return for Sri Lanka.
 - Search in our own places by their English, Sinhala and Tamil names and by aliases. Autocomplete returns them as `own_places`, to be shown above the other suggestions.
 - `lat` and `lng` in suggestions, so that choosing one needs no second request.
 - A credit budget for the map provider per user (150) and in total (2,700) per day.

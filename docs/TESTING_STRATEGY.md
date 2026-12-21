@@ -26,6 +26,14 @@ uv run python -m scripts.smoke_geoapify
 
 **Verified** on 2026-12-21 by the maintainer: searches and routes. The request for place details was added later and has **not been run** yet.
 
+A second script shows what the Explore tab can expect: the places of each category around five towns, and the values of the weather forecast. It costs at most 132 credits, or none with `--weather-only`. For the forecast it needs `MET_NORWAY_CONTACT`, an email address or website that MET Norway can write to; its [terms](https://api.met.no/doc/TermsOfService) ask for that.
+
+```bash
+uv run python -m scripts.smoke_explore
+```
+
+**Verified** on 2026-12-21: both parts. The forecast has a "feels like" temperature, 62 hourly steps, then steps of 6 hours up to 9 days ahead. The UV index ends with the hourly steps, and there is no chance of rain for Sri Lanka.
+
 ## Load test
 
 Uses the real application with the local Supabase and Redis; Geoapify is replaced by a stub with a fixed delay. Start both local services first and create `.env` from the example.
