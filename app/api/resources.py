@@ -21,12 +21,13 @@ from upstash_redis.asyncio import Redis
 
 from app.core.cache import Cache
 from app.core.config import Settings
-from app.core.ratelimit import CreditBudget, RateLimiter
+from app.core.ratelimit import CreditBudget, ProviderPace, RateLimiter
 from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
 from app.services.account import AccountService
 from app.services.discover import DiscoverService
 from app.services.geoapify import GeoapifyClient
+from app.services.met_norway import MetNorwayClient
 from app.services.offline import OfflineService
 from app.services.places import PlacesService
 from app.services.routing.geoapify_routes import GeoapifyRoutesProvider
@@ -34,6 +35,7 @@ from app.services.routing.service import RoutingService
 from app.services.storage import StorageService
 from app.services.supabase_auth import SupabaseAuth
 from app.services.trips import TripService
+from app.services.weather import WeatherService
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,7 @@ class Resources:
     routing: RoutingService
     places: PlacesService
     discover: DiscoverService
+    weather: WeatherService
     trips: TripService
     offline: OfflineService
     account: AccountService
@@ -63,6 +66,8 @@ def build_resources(
     rate_limiter = RateLimiter(guard, settings)
     storage = StorageService(http, settings)
     geoapify = GeoapifyClient(http, settings.geoapify_api_key, CreditBudget(guard, settings))
+    pace = ProviderPace(guard, "met-norway", settings.met_norway_requests_per_second)
+    met_norway = MetNorwayClient(http, pace, cache, settings)
     return Resources(
         settings=settings,
         http=http,
@@ -73,6 +78,7 @@ def build_resources(
         routing=RoutingService(GeoapifyRoutesProvider(geoapify), cache, settings),
         places=PlacesService(geoapify, db, cache, settings),
         discover=DiscoverService(db, cache, settings),
+        weather=WeatherService(met_norway, cache, settings),
         trips=TripService(db, cache),
         offline=OfflineService(db, storage),
         account=AccountService(db, cache, rate_limiter, storage, SupabaseAuth(http, settings)),

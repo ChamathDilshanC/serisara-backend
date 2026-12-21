@@ -1,10 +1,10 @@
 # Serisara backend
 
-FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, computes routes and searches places within the credits of a free map plan, and stores trips and curated places.
+FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, computes routes and searches places within the credits of a free map plan, shows the weather, and stores trips and curated places.
 
 **Status:** every version 1 endpoint is implemented and tested locally. Nothing is deployed.
 
-**Stack:** Python 3.12, FastAPI, Pydantic v2, asyncpg, Supabase Postgres with PostGIS, Upstash Redis, Geoapify, Vercel.
+**Stack:** Python 3.12, FastAPI, Pydantic v2, asyncpg, Supabase Postgres with PostGIS, Upstash Redis, Geoapify, MET Norway, Vercel.
 
 ## Run it locally
 
@@ -34,7 +34,7 @@ Open <http://localhost:8000/docs>. The service refuses to start if a required va
 
 ## Configuration
 
-Every variable is described in [.env.example](.env.example). Required: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `GEOAPIFY_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+Every variable is described in [.env.example](.env.example). Required: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `GEOAPIFY_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. The weather also needs `MET_NORWAY_CONTACT`.
 
 ## Test
 

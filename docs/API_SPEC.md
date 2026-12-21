@@ -15,6 +15,8 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
 | GET | `/v1/discover/places/{id}` | Optional | One curated place with photos, tips and rating | Implemented |
 | GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
+| GET | `/v1/weather` | Optional | Weather at a point: now, 24 hours, 7 days | Implemented |
+| POST | `/v1/weather/summaries` | Optional | Short forecasts for up to 20 points and times | Implemented |
 | GET | `/v1/trips` | User | My trips, paginated | Implemented |
 | POST | `/v1/trips` | User | Create a trip with stops | Implemented |
 | GET | `/v1/trips/{id}` | Owner | Read a trip with its stops | Implemented |
@@ -81,7 +83,7 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 429 | `rate_limited` | Limit reached, or the user's credits for searches and routes of the day; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
-| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `storage_unavailable`, `quota_exhausted` | A dependency is unavailable. `quota_exhausted`: the credits of the day are used up for everyone, see `Retry-After` |
+| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `storage_unavailable`, `quota_exhausted`, `weather_unavailable` | A dependency is unavailable. `quota_exhausted`: the credits of the day are used up for everyone, see `Retry-After` |
 
 ### Rate limits
 
@@ -115,6 +117,10 @@ Suggestions, place details and routes come from [Geoapify](https://www.geoapify.
 
 - These answers carry `Cache-Control: no-store`, because they show where somebody is or wants to go. Clients may keep what the user saves.
 - `cached` in route responses is true if the route was computed for an earlier request, at most 24 hours ago. `computed_at` tells when.
+
+### Weather data
+
+Forecasts come from [MET Norway](https://www.met.no/en) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Where an app shows them, it must also show "Data from MET Norway", link to both, and say that the data was changed.
 
 ### Versioning
 
@@ -260,6 +266,60 @@ Here `{id}` is the UUID of a curated place. The answer has the fields of a nearb
 Needs `polyline`, the URL-encoded line of a route (precision 5, at most 8,000 characters). Simplify longer lines first. Optional: `buffer_m` from 100 to 20,000 (default 2,000).
 
 Returns hidden gems in the order the route passes them, with the fields of a nearby place except `visit_minutes`, `rating` and `reviews_count`, plus `route_fraction` from 0 (start) to 1 (end). If more than 50 match, the closest 50 are returned.
+
+## Weather
+
+Works without sign-in. The answers carry `Cache-Control: no-store`. A forecast is for an area of about 5 km and up to 3 hours old, or up to 12 hours while MET Norway cannot be reached. Why it is built this way is in [ADR 0005](ADR/0005-met-norway-for-weather.md).
+
+`condition` is one of `clear`, `mostly_clear`, `partly_cloudy`, `cloudy`, `fog`, `light_rain`, `rain`, `heavy_rain` and `thunderstorm`. `rain_level` is `none`, `light`, `moderate` or `heavy`. `rain_mm` is the rain of the whole period. Times are in Asia/Colombo time.
+
+### `GET /v1/weather`
+
+Needs `lat` and `lng`.
+
+```json
+{
+  "updated_at": "2026-12-21T09:12:00Z",
+  "current": {
+    "time": "2026-12-21T15:30:00+05:30", "is_day": true, "temperature_c": 28.9, "condition": "partly_cloudy", "rain_mm": 0.0, "rain_level": "none",
+    "feels_like_c": 32.9, "wind_kmh": 18, "humidity_percent": 72, "uv_index": 2.2
+  },
+  "hours": [
+    {"time": "2026-12-21T15:30:00+05:30", "is_day": true, "temperature_c": 28.9, "condition": "partly_cloudy", "rain_mm": 0.0, "rain_level": "none"}
+  ],
+  "days": [
+    {
+      "date": "2026-12-21", "temperature_min_c": 24.1, "temperature_max_c": 28.9, "condition": "rain", "rain_mm": 2.4, "rain_level": "moderate",
+      "uv_index_max": 2.2, "sunrise": "2026-12-21T06:17:00+05:30", "sunset": "2026-12-21T18:00:00+05:30"
+    }
+  ]
+}
+```
+
+- `current` is the forecast for this hour, not a measurement.
+- `hours` holds 24 entries, the current hour first. `days` holds up to 7, and the first one covers only the rest of today.
+- The UV index is for a clear sky. It is null after about three days.
+- If there is no forecast, the answer is 503 `weather_unavailable`. Show the screen without weather.
+
+### `POST /v1/weather/summaries`
+
+```json
+{"points": [{"lat": 6.9271, "lng": 79.8612}, {"lat": 7.2906, "lng": 80.6337, "time": "2026-12-23T11:30:00+05:30"}]}
+```
+
+1 to 20 points. `time` is when somebody will be there; without it, now. The entries are in the order of the points:
+
+```json
+{
+  "summaries": [
+    {"time": "2026-12-21T15:30:00+05:30", "is_day": true, "temperature_c": 28.9, "condition": "partly_cloudy", "rain_mm": 0.0, "rain_level": "none", "hours": 1},
+    null
+  ]
+}
+```
+
+- An entry is null if there is no forecast for that point, or the time is past or more than about 9 days away. The status is 200 even if all are null.
+- `time` is the start of the period that `rain_mm` is for, and `hours` its length: 1, or 6 from about the third day on.
 
 ## Trips
 

@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from collections.abc import Mapping
@@ -155,6 +155,17 @@ class ProviderQuotaError(ServiceUnavailableError):
 
     type = "quota_exhausted"
     title = "Map provider quota exhausted"
+
+
+class WeatherUnavailableError(ServiceUnavailableError):
+    """There is no forecast. Weather is an extra, so everything else must go on without it."""
+
+    type = "weather_unavailable"
+    title = "Weather unavailable"
+
+    def __init__(self) -> None:
+        """Create the error."""
+        super().__init__("There is no weather forecast at the moment. Try again later.")
 
 
 def problem_response(

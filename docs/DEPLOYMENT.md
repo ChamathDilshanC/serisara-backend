@@ -41,7 +41,8 @@ These steps need your accounts. Do them once per environment, staging first.
    GEOAPIFY_API_KEY=<key> uv run python -m scripts.smoke_geoapify --details-only
    ```
 5. **Vercel:** import `serisara-backend`, set every required variable from `.env.example` for Preview and Production separately, and set `ENV` to `staging` or `production`.
-6. **Sentry** (optional): create a project, set `SENTRY_DSN`, and create alerts. Used-up credits are logged as `provider.budget_exhausted` (our limit) or `provider.quota_exhausted` (Geoapify's), not reported to Sentry.
+   For the weather, set `MET_NORWAY_CONTACT` to an address where MET Norway can reach you. It is optional: without it `/v1/weather` answers 503 `weather_unavailable`.
+6. **Sentry** (optional): create a project, set `SENTRY_DSN`, and create alerts. Used-up credits are logged as `provider.budget_exhausted` (our limit) or `provider.quota_exhausted` (Geoapify's), not reported to Sentry. `provider.rejected` with `met_norway` and 403 or 429 means that MET Norway refuses requests; read its terms before anything else.
 7. Check `/v1/health/ready`, sign in with a test user and compute one route. Then delete that user at `/account/delete`.
 8. **Terms and privacy policy:** finish the steps in [legal/README.md](../legal/README.md). Without them the pages are marked as drafts and must not be used for a store listing.
 9. **Stores:** enter `https://<api-host>/legal/privacy` as the privacy policy and `https://<api-host>/account/delete` as the account deletion link. Both must open without signing in, from any country.
