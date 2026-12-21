@@ -2,44 +2,30 @@
 Module: service.py
 
 Description:
-    Route computation: decides how much traffic data to pay for, calls the provider
-    and ranks the result. Nothing is stored, because Google's terms forbid it.
+    Route computation: resolves the request, reuses a cached route if there is one, and
+    otherwise asks the provider.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
-import math
-from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from itertools import pairwise
 from typing import Literal
 
+from pydantic import BaseModel
+
+from app.core.cache import Cache, cache_key, round_coordinate
 from app.core.config import Settings
-from app.core.errors import NotFoundError, ProviderError, UnprocessableError
+from app.core.errors import NotFoundError, UnprocessableError
 from app.schemas.common import Coordinate
-from app.schemas.routes import (
-    ComputeRoutesRequest,
-    ComputeRoutesResponse,
-    MatrixRequest,
-    MatrixResponse,
-    TravelMode,
-)
-from app.services.routing.base import (
-    MatrixQuery,
-    ProviderRoute,
-    RouteQuery,
-    RoutingProvider,
-    TrafficLevel,
-)
-from app.services.routing.ranking import rank_routes
+from app.schemas.routes import ComputeRoutesRequest, ComputeRoutesResponse
+from app.services.routing.base import ProviderRoute, RouteQuery, RoutingProvider
+from app.services.routing.schedule import schedule
 from app.services.usage import UsageRecorder
 
-_TRAFFIC_MODES = frozenset({TravelMode.DRIVE, TravelMode.TWO_WHEELER})
 # A client clock may run slightly behind; older departures are refused.
 _PAST_TOLERANCE = timedelta(minutes=5)
-_EARTH_RADIUS_KM = 6371.0
 
 
 def utc_now() -> datetime:
@@ -47,136 +33,82 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-class RoutingService:
-    """Computes routes and matrices through a provider."""
+class _CachedRoute(BaseModel):
+    """A route without arrival times, which are added for each request."""
 
-    def __init__(self, provider: RoutingProvider, settings: Settings) -> None:
-        """Use a routing provider."""
+    route: ProviderRoute
+    computed_at: datetime
+
+
+class RoutingService:
+    """Computes routes through a provider."""
+
+    def __init__(self, provider: RoutingProvider, cache: Cache, settings: Settings) -> None:
+        """Use a routing provider and the shared cache."""
         self._provider = provider
-        self._settings = settings
+        self._cache = cache
+        self._ttl_s = settings.cache_ttl_routes_s
 
     async def compute(
         self, request: ComputeRoutesRequest, usage: UsageRecorder
     ) -> ComputeRoutesResponse:
-        """Return freshly computed, ranked routes.
+        """Return the route with arrival times.
 
         Raises:
             UnprocessableError: If the departure is in the past.
             NotFoundError: If no route exists.
+            RateLimitedError: If the user's credits of the day are used up.
             ProviderError: If the provider fails.
             ProviderQuotaError: If its quota is used up.
         """
         now = utc_now()
         departure = _resolve_departure(request.departure_time, now)
-        query = self._route_query(request, departure, now)
-        routes = await self._provider.compute_routes(query, usage)
-        _check_shape(routes, query)
-        if not routes:
-            raise NotFoundError("No route connects these points.", code="route_not_found")
-
-        start = departure or now
+        query = _to_query(request)
+        key = cache_key("route", provider=self._provider.name, **query.model_dump(mode="json"))
+        cached = await self._cache.get(key, _CachedRoute)
+        found = cached or await self._fetch(key, query, now, usage)
+        dwell_minutes = [stop.dwell_minutes for stop in request.stops]
+        route = schedule(found.route, departure, dwell_minutes, with_steps=request.include_steps)
         return ComputeRoutesResponse(
-            routes=rank_routes(routes, start, [s.dwell_minutes for s in request.stops]),
+            routes=[route],
             provider=self._provider.name,
-            traffic_included=query.traffic is not TrafficLevel.NONE,
-            departure_time=start,
-            computed_at=now,
+            departure_time=departure,
+            cached=cached is not None,
+            computed_at=found.computed_at,
         )
 
-    async def matrix(self, request: MatrixRequest, usage: UsageRecorder) -> MatrixResponse:
-        """Return travel times for every origin and destination.
-
-        Raises:
-            UnprocessableError: If the matrix is too large or the departure is in the past.
-            ProviderError: If the provider fails.
-            ProviderQuotaError: If its quota is used up.
-        """
-        size = len(request.origins) * len(request.destinations)
-        limit = self._settings.matrix_max_elements
-        if size > limit:
-            raise UnprocessableError(
-                f"Origins times destinations may be at most {limit}, but this is {size}.",
-                code="matrix_too_large",
-            )
-        now = utc_now()
-        departure = _resolve_departure(request.departure_time, now)
-        query = MatrixQuery(
-            origins=tuple(request.origins),
-            destinations=tuple(request.destinations),
-            travel_mode=request.travel_mode,
-            traffic=self._traffic_level(request.traffic, request.travel_mode, departure, now),
-            departure=departure,
-        )
-        elements = await self._provider.compute_matrix(query, usage)
-        elements.sort(key=lambda item: (item.origin_index, item.destination_index))
-        return MatrixResponse(
-            elements=elements,
-            provider=self._provider.name,
-            traffic_included=query.traffic is not TrafficLevel.NONE,
-            computed_at=now,
-        )
-
-    def _route_query(
-        self, request: ComputeRoutesRequest, departure: datetime | None, now: datetime
-    ) -> RouteQuery:
-        """Drop options that have no effect, because some of them raise the price."""
-        optimize = request.optimize_order and len(request.stops) >= 2
-        traffic = self._traffic_level(request.traffic, request.travel_mode, departure, now)
-        points = [request.origin, *request.stops, request.destination]
-        # Google rejects TRAFFIC_AWARE_OPTIMAL combined with order optimisation.
-        is_long = _length_km(points) >= self._settings.traffic_optimal_min_km
-        if traffic is TrafficLevel.AWARE and is_long and not optimize:
-            traffic = TrafficLevel.OPTIMAL
-        return RouteQuery(
-            origin=request.origin,
-            destination=request.destination,
-            stops=tuple(request.stops),
-            travel_mode=request.travel_mode,
-            traffic=traffic,
-            departure=departure,
-            # Google never returns alternatives for a route with stops.
-            alternatives=request.alternatives and not request.stops,
-            optimize_order=optimize,
-            avoid=request.avoid,
-            include_steps=request.include_steps,
-            language=request.language if request.include_steps else "en",
-        )
-
-    def _traffic_level(
-        self, wanted: bool, mode: TravelMode, departure: datetime | None, now: datetime
-    ) -> TrafficLevel:
-        """Pay for live traffic only when it says something about the departure time."""
-        window = timedelta(hours=self._settings.traffic_window_hours)
-        is_near = departure is None or departure - now <= window
-        if wanted and mode in _TRAFFIC_MODES and is_near:
-            return TrafficLevel.AWARE
-        return TrafficLevel.NONE
+    async def _fetch(
+        self, key: str, query: RouteQuery, now: datetime, usage: UsageRecorder
+    ) -> _CachedRoute:
+        route = await self._provider.compute_route(query, usage)
+        if route is None:
+            raise NotFoundError("No route connects these points.", code="route_not_found")
+        entry = _CachedRoute(route=route, computed_at=now)
+        await self._cache.set(key, entry, self._ttl_s)
+        return entry
 
 
-def _resolve_departure(value: Literal["now"] | datetime, now: datetime) -> datetime | None:
-    """Return the future departure, or None for an immediate start."""
+def _to_query(request: ComputeRoutesRequest) -> RouteQuery:
+    """Keep what changes the route. Positions within about 11 m share a cached one."""
+
+    def rounded(point: Coordinate) -> Coordinate:
+        return Coordinate(lat=round_coordinate(point.lat), lng=round_coordinate(point.lng))
+
+    return RouteQuery(
+        origin=rounded(request.origin),
+        destination=rounded(request.destination),
+        stops=tuple(rounded(stop) for stop in request.stops),
+        travel_mode=request.travel_mode,
+        # One stop has only one order, and asking for the best one costs more.
+        optimize_order=request.optimize_order and len(request.stops) >= 2,
+        avoid=request.avoid,
+    )
+
+
+def _resolve_departure(value: Literal["now"] | datetime, now: datetime) -> datetime:
+    """Return the departure, or the current time if it is immediate or just passed."""
     if value == "now":
-        return None
+        return now
     if value < now - _PAST_TOLERANCE:
         raise UnprocessableError("departure_time is in the past.", code="departure_in_past")
-    return value if value > now else None
-
-
-def _check_shape(routes: Sequence[ProviderRoute], query: RouteQuery) -> None:
-    """Refuse an answer that later steps could not interpret."""
-    stops = len(query.stops)
-    for route in routes:
-        if len(route.legs) != stops + 1 or sorted(route.stop_order) != list(range(stops)):
-            raise ProviderError("The map provider sent an unexpected answer.")
-
-
-def _length_km(points: Sequence[Coordinate]) -> float:
-    """Return the straight-line length through all points (haversine)."""
-    total = 0.0
-    for start, end in pairwise(points):
-        lat1, lat2 = math.radians(start.lat), math.radians(end.lat)
-        half_lat = (lat2 - lat1) / 2
-        half_lng = math.radians(end.lng - start.lng) / 2
-        chord = math.sin(half_lat) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(half_lng) ** 2
-        total += 2 * _EARTH_RADIUS_KM * math.asin(math.sqrt(chord))
-    return total
+    return max(value, now)

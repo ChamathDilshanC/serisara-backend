@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import json
@@ -20,8 +20,8 @@ import sentry_sdk
 
 from app.core.config import Settings
 from app.main import create_app
-from app.services import discover, usage
-from tests.google import AUTOCOMPLETE_URL, SUGGESTIONS
+from app.services import discover, places, usage
+from tests.geoapify import AUTOCOMPLETE_URL, SUGGESTIONS
 
 DSN = "https://public@sentry.test/1"
 
@@ -96,14 +96,17 @@ async def test_access_log_counts_provider_calls(client, auth, caplog, monkeypatc
     async def insert(*_):
         return None
 
+    async def search(*_):
+        return []
+
     monkeypatch.setattr(usage, "insert_usage", insert)
+    monkeypatch.setattr(places.queries, "search_places", search)
     with respx.mock(assert_all_called=False) as mock:
-        mock.post(AUTOCOMPLETE_URL).respond(json=SUGGESTIONS)
+        mock.get(AUTOCOMPLETE_URL).respond(json=SUGGESTIONS)
         await client.get("/v1/places/autocomplete?q=ella", headers=auth.headers)
     entry = _access_log(caplog)
     assert entry["provider_calls"] == 1
-    # Answers from Google never touch the cache.
-    assert not {"cache_hits", "cache_misses"} & set(entry)
+    assert entry["cache_misses"] == 1
 
 
 async def test_access_log_counts_cache_lookups(client, caplog, monkeypatch):

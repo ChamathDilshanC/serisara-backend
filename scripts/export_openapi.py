@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import json
@@ -21,7 +21,7 @@ _PLACEHOLDERS = {
     "SUPABASE_URL": "http://localhost",
     "SUPABASE_SERVICE_ROLE_KEY": "placeholder",
     "DATABASE_URL": "postgresql://localhost/placeholder",
-    "GOOGLE_MAPS_SERVER_KEY": "placeholder",
+    "GEOAPIFY_API_KEY": "placeholder",
     "UPSTASH_REDIS_REST_URL": "http://localhost",
     "UPSTASH_REDIS_REST_TOKEN": "placeholder",
 }

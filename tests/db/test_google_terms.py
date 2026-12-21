@@ -2,79 +2,22 @@
 Module: test_google_terms.py
 
 Description:
-    Proves the storage rules of ADR 0002 against the real tables: no Google content in
-    Redis or Postgres, and positions from Google for less than 30 days.
+    Proves against the real tables that positions which came from Google are kept for less
+    than 30 days. New ones no longer arrive, but stops saved earlier can still have one.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
-import json
 import uuid
 
 import asyncpg
-import httpx
-import pytest
-import respx
 
-from tests.google import (
-    AUTOCOMPLETE_URL,
-    COLOMBO,
-    KANDY,
-    MATRIX_URL,
-    PLACE,
-    PLACE_ID,
-    PLACE_URL,
-    ROUTES_URL,
-    SUGGESTIONS,
-    answer,
-    google_route,
-    rejected,
-    sent,
-)
+from tests.geoapify import COLOMBO
 
-POSITION = {"lat": PLACE["location"]["latitude"], "lng": PLACE["location"]["longitude"]}
-# Values that appear nowhere else, so finding one proves that Google content was stored.
-DISTANCE, DURATION, STATIC = 987_654, 76_543, 65_432
-NAME, ADDRESS = "Google name marker", "Google address marker"
-
-
-@pytest.fixture
-def google():
-    """Answer every Google endpoint with recognisable content."""
-    element = {
-        "originIndex": 0,
-        "destinationIndex": 0,
-        "status": {},
-        "condition": "ROUTE_EXISTS",
-        "distanceMeters": DISTANCE,
-        "duration": f"{DURATION}s",
-        "staticDuration": f"{STATIC}s",
-    }
-    with respx.mock(assert_all_called=False) as mock:
-        mock.post(ROUTES_URL).mock(return_value=answer(google_route(DISTANCE, DURATION, STATIC)))
-        mock.post(MATRIX_URL).respond(json=[element])
-        mock.post(AUTOCOMPLETE_URL).respond(text=json.dumps(SUGGESTIONS).replace("Ella Rock", NAME))
-        mock.get(PLACE_URL).respond(
-            json=PLACE | {"displayName": {"text": NAME}, "formattedAddress": ADDRESS}
-        )
-        yield mock
-
-
-async def _everything_in_postgres(sandbox) -> str:
-    """Return all rows of all tables in the public schema as text."""
-    tables = await sandbox.connection.fetch(
-        "select tablename from pg_tables where schemaname = 'public'"
-    )
-    content = []
-    for table in tables:
-        name = table["tablename"]
-        rows = await sandbox.connection.fetch(
-            f'select to_jsonb(t)::text as row from public."{name}" t'  # noqa: S608  # catalogue
-        )
-        content += [row["row"] for row in rows]
-    return "\n".join(content)
+PLACE_ID = "ChIJA3B6D9FT4joRjYPTMk0uCzI"
+POSITION = {"lat": 6.857, "lng": 81.047}
 
 
 async def _save_trip(api, owner, *stops):
@@ -95,50 +38,6 @@ async def _age(sandbox, days):
 
 async def _purge(sandbox):
     return await sandbox.connection.fetchval("select public.purge_google_coordinates()")
-
-
-async def test_no_google_content_reaches_redis_or_postgres(api, sandbox, owner, google, redis):
-    trip = await _save_trip(
-        api, owner, {"label": "Home", **COLOMBO}, {"google_place_id": PLACE_ID, **POSITION}
-    )
-    body = {"origin": COLOMBO, "destination": KANDY}
-    matrix = {"origins": [COLOMBO], "destinations": [KANDY]}
-    responses = [
-        await api.post("/v1/routes/compute", json=body, headers=owner.headers),
-        await api.post("/v1/routes/matrix", json=matrix, headers=owner.headers),
-        await api.get("/v1/places/autocomplete?q=ella", headers=owner.headers),
-        await api.get(f"/v1/places/{PLACE_ID}", headers=owner.headers),
-        await api.post(f"/v1/trips/{trip['id']}/route", headers=owner.headers),
-    ]
-    for response in responses:
-        assert response.status_code == 200
-        assert response.headers["Cache-Control"] == "no-store"
-    # The markers really were in the answers.
-    assert str(DISTANCE) in responses[0].text
-    assert NAME in responses[2].text
-    assert ADDRESS in responses[3].text
-
-    stored = await _everything_in_postgres(sandbox)
-    assert PLACE_ID in stored  # place IDs are allowed, and the scan sees the stop
-    line = google_route()["polyline"]["encodedPolyline"]
-    markers = [line, str(DISTANCE), str(DURATION), str(STATIC)]
-    markers += [NAME, ADDRESS, "maps.google.com", "tourist_attraction"]
-    in_redis = json.dumps(redis.data)
-    for marker in markers:
-        assert marker not in stored
-        assert marker not in in_redis
-    # Only rate limit counters are left: their values are numbers.
-    assert all(isinstance(value, int) for value in redis.data.values())
-
-
-async def test_every_request_is_computed_again(api, sandbox, owner, google):
-    trip = await _save_trip(api, owner, {"label": "A", **COLOMBO}, {"label": "B", **KANDY})
-    for _ in range(2):
-        response = await api.post(f"/v1/trips/{trip['id']}/route", headers=owner.headers)
-        assert response.json()["cached"] is False
-    assert google.post(ROUTES_URL).call_count == 2
-    again = await api.get(f"/v1/trips/{trip['id']}", headers=owner.headers)
-    assert again.json()["route"] is None
 
 
 async def test_the_source_of_a_position_is_derived(api, sandbox, owner):
@@ -204,50 +103,6 @@ async def test_cleanup_is_scheduled_daily_and_closed_to_clients(sandbox, owner):
         )
 
 
-async def test_cleared_position_is_fetched_again_once(api, sandbox, owner, google):
-    # Two stops at the same place need one request.
-    trip = await _save_trip(
-        api,
-        owner,
-        {"label": "Home", **COLOMBO},
-        {"google_place_id": PLACE_ID},
-        {"google_place_id": PLACE_ID},
-    )
-    google.post(ROUTES_URL).mock(return_value=answer(google_route(legs=2)))
-    url = f"/v1/trips/{trip['id']}/route"
-    for _ in range(2):
-        assert (await api.post(url, headers=owner.headers)).status_code == 200
-    details = google.get(PLACE_URL)
-    assert details.call_count == 1
-    # Only the position is requested, which is cheaper than full details.
-    assert details.calls.last.request.headers["X-Goog-FieldMask"] == "location"
-    destination = sent(google.post(ROUTES_URL))["destination"]["location"]["latLng"]
-    assert destination == PLACE["location"]
-    skus = await sandbox.connection.fetch(
-        "select provider_sku from public.api_usage where user_id = $1", owner.user_id
-    )
-    assert [row["provider_sku"] for row in skus].count("places.details.essentials") == 1
-    fresh = await sandbox.connection.fetchval(
-        "select count(*) from public.trip_stops where coords_fetched_at = now()"
-    )
-    assert fresh == 2
-
-
-@pytest.mark.parametrize(
-    ("reply", "status", "code"),
-    [
-        (rejected(404, "NOT_FOUND"), 409, "trip_not_routable"),
-        (httpx.Response(429), 503, "quota_exhausted"),
-    ],
-)
-async def test_failed_lookup_of_a_position(api, sandbox, owner, google, reply, status, code):
-    trip = await _save_trip(api, owner, {"label": "A", **COLOMBO}, {"google_place_id": PLACE_ID})
-    google.get(PLACE_URL).mock(return_value=reply)
-    response = await api.post(f"/v1/trips/{trip['id']}/route", headers=owner.headers)
-    assert (response.status_code, response.json()["type"]) == (status, code)
-    assert not google.post(ROUTES_URL).called
-
-
 async def test_saving_stops_again_does_not_extend_the_thirty_days(api, sandbox, owner):
     trip = await _save_trip(api, owner, {"google_place_id": PLACE_ID, **POSITION})
     url = f"/v1/trips/{trip['id']}/stops"
@@ -287,7 +142,7 @@ async def test_constraints_stop_mislabelled_positions(sandbox):
         await sandbox.rejects(asyncpg.CheckViolationError, insert, trip, *values)
 
 
-async def test_offline_pack_has_only_own_content(api, sandbox, owner, google):
+async def test_offline_pack_has_only_own_content(api, sandbox, owner):
     region, place = await sandbox.add_region(), await sandbox.add_place()
     await sandbox.connection.execute(
         "update public.places set google_place_id = $2 where id = $1", place, PLACE_ID
@@ -309,4 +164,3 @@ async def test_offline_pack_has_only_own_content(api, sandbox, owner, google):
         "photos",
         "tips",
     }
-    assert not google.calls

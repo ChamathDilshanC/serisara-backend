@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import pytest
@@ -22,14 +22,8 @@ def test_missing_required_variable_fails_fast(monkeypatch):
 
 
 def test_empty_variable_counts_as_missing(monkeypatch):
-    monkeypatch.setenv("GOOGLE_MAPS_SERVER_KEY", "")
-    with pytest.raises(ValidationError, match="google_maps_server_key"):
-        Settings(_env_file=None)
-
-
-def test_unimplemented_routing_provider_is_rejected(monkeypatch):
-    monkeypatch.setenv("ROUTING_PROVIDER", "mapbox")
-    with pytest.raises(ValidationError, match="routing_provider"):
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "")
+    with pytest.raises(ValidationError, match="geoapify_api_key"):
         Settings(_env_file=None)
 
 
@@ -47,7 +41,7 @@ def test_origins_are_split_on_commas(monkeypatch):
 
 
 def test_secrets_are_not_shown_in_repr(settings):
-    assert "test-google-key" not in repr(settings)
+    assert "test-geoapify-key" not in repr(settings)
 
 
 def test_supabase_base_url_has_no_trailing_slash(settings):

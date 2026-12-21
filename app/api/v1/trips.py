@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -19,7 +19,6 @@ from app.api.resources import ResourcesDep
 from app.core.errors import problems
 from app.core.ratelimit import Group, rate_limit
 from app.core.security import CurrentUser
-from app.schemas.common import Language
 from app.schemas.routes import ComputeRoutesResponse
 from app.schemas.trips import StopsReplace, Trip, TripCreate, TripPage, TripUpdate
 from app.services.trip_routes import compute_trip_route
@@ -124,15 +123,6 @@ async def compute_route(
     resources: ResourcesDep,
     user: CurrentUser,
     usage: UsageDep,
-    language: Language = "en",
 ) -> ComputeRoutesResponse:
-    """Route through the stops in their saved order. The result is not stored."""
-    return await compute_trip_route(
-        resources.db,
-        resources.routing,
-        resources.places,
-        trip_id,
-        user,
-        usage,
-        language=language,
-    )
+    """Route through the stops in their saved order. The result is not stored with the trip."""
+    return await compute_trip_route(resources.db, resources.routing, trip_id, user, usage)

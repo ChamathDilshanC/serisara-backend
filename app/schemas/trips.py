@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -122,7 +122,7 @@ class TripStop(BaseModel):
     label: str | None = Field(description="Typed by the user.")
     place_name: str | None = Field(description="Name of the curated place.")
     lat: float | None = Field(
-        description="Null if it came from Google and expired. Look it up by google_place_id."
+        description="Null for an old stop whose position has expired. Choose the place again."
     )
     lng: float | None
     coords_source: CoordsSource
@@ -149,7 +149,7 @@ class Trip(TripSummary):
     """A trip with its stops."""
 
     stops: list[TripStop]
-    # Google's terms forbid storing routes. The field stays so that clients keep working.
+    # Routes are cached for a short time only. The field stays so that clients keep working.
     route: None = Field(
         default=None,
         deprecated=True,

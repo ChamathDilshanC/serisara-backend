@@ -8,7 +8,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import re
@@ -74,7 +74,8 @@ class RequestContextMiddleware:
                 headers = MutableHeaders(scope=message)
                 headers[REQUEST_ID_HEADER] = request_id
                 for name, value in scope["state"].get("response_headers", {}).items():
-                    headers[name] = value
+                    # An error about another limit already carries the values of that one.
+                    headers.setdefault(name, value)
             await send(message)
 
         try:

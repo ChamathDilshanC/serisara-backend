@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -20,33 +20,48 @@ from app.schemas.common import RequestModel, Text
 
 # Place IDs have no documented format. This excludes anything that could alter a URL.
 GooglePlaceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{10,300}$")]
+# Those of Geoapify grow with the name of the place. The longest one seen has 304 characters.
+ProviderPlaceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{10,1000}$")]
+
+
+class OwnSuggestion(BaseModel):
+    """A curated place whose name matches the typed text."""
+
+    id: uuid.UUID
+    name: str = Field(description="In the requested language if we have it, else in English.")
+    category: str = Field(examples=["waterfall"])
+    lat: float
+    lng: float
+    district: str | None
 
 
 class Suggestion(BaseModel):
-    """One completion of the typed text."""
+    """One completion of the typed text by the map provider."""
 
-    google_place_id: str
+    provider_place_id: str
     main_text: str = Field(examples=["Ella Rock"])
     secondary_text: str = Field(examples=["Ella, Sri Lanka"])
-    types: list[str]
+    lat: float
+    lng: float
+    types: list[str] = Field(examples=[["city"]])
 
 
 class AutocompleteResponse(BaseModel):
-    """At most five suggestions, the best first."""
+    """At most five of each kind, the best first. Show our own places above the others."""
 
+    own_places: list[OwnSuggestion]
     suggestions: list[Suggestion]
 
 
 class PlaceDetails(BaseModel):
     """A place from the map provider."""
 
-    google_place_id: str = Field(description="Can differ from the requested ID if it moved.")
+    provider_place_id: str = Field(description="Can differ from the requested ID.")
     name: str
     address: str | None
     lat: float
     lng: float
     types: list[str]
-    maps_url: str | None
 
 
 class PlaceSort(StrEnum):

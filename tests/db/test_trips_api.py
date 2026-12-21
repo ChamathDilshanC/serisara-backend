@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -14,7 +14,7 @@ import uuid
 import pytest
 
 from app.core.redis import RedisUnavailableError
-from tests.google import COLOMBO, ELLA, KANDY
+from tests.geoapify import COLOMBO, ELLA, KANDY
 from tests.tokens import SignedIn
 
 STOPS = [

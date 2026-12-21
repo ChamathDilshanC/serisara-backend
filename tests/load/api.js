@@ -3,7 +3,7 @@
  * @description k6 load test: a mix of typical app requests against tests/load/server.py.
  * @author ChamathDilshanC
  * @created 2026-12-17
- * @lastModified 2026-12-17
+ * @lastModified 2026-12-21
  * @module tests/load/api
  */
 import { check, sleep } from "k6";
@@ -12,7 +12,7 @@ import http from "k6/http";
 const API = __ENV.API_URL || "http://host.docker.internal:8010";
 const AUTH = __ENV.SUPABASE_URL || "http://host.docker.internal:55321";
 const JSON_TYPE = { "Content-Type": "application/json" };
-// Number of different destinations. Every request reaches the Google stub.
+// Number of different destinations. Routes to them are cached after the first request.
 const ROUTE_VARIANTS = 40;
 const ENDPOINTS = ["nearby", "along_route", "route", "autocomplete", "trip_list", "trip_create", "trip_read"];
 

@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from functools import lru_cache
@@ -32,13 +32,12 @@ class Settings(BaseSettings):
     supabase_url: HttpUrl
     supabase_service_role_key: SecretStr
     database_url: SecretStr
-    google_maps_server_key: SecretStr
+    geoapify_api_key: SecretStr
     upstash_redis_rest_url: HttpUrl
     upstash_redis_rest_token: SecretStr
     # True only for the local Redis in compose.yaml.
     upstash_emulator: bool = False
     sentry_dsn: SecretStr | None = None
-    routing_provider: Literal["google"] = "google"
 
     cors_allow_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     max_request_bytes: int = Field(default=100 * 1024, gt=0)
@@ -48,11 +47,8 @@ class Settings(BaseSettings):
     redis_timeout_s: float = Field(default=1.0, gt=0)
 
     rate_limit_routes_per_minute: int = Field(default=30, gt=0)
-    rate_limit_routes_per_day: int = Field(default=30, gt=0)
     rate_limit_autocomplete_per_minute: int = Field(default=120, gt=0)
-    rate_limit_autocomplete_per_day: int = Field(default=150, gt=0)
     rate_limit_place_details_per_minute: int = Field(default=60, gt=0)
-    rate_limit_place_details_per_day: int = Field(default=30, gt=0)
     rate_limit_discover_per_minute: int = Field(default=120, gt=0)
     rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)
@@ -61,15 +57,21 @@ class Settings(BaseSettings):
     rate_limit_deletion_web_per_hour: int = Field(default=10, gt=0)
     rate_limit_global_per_minute: int = Field(default=2000, gt=0)
 
-    # Seconds. Zero turns the cache off. It holds our own curated places only.
-    cache_ttl_nearby_s: int = Field(default=600, ge=0)
+    # The free plan of Geoapify has 3,000 credits a day. The rest is a reserve for retries and
+    # for calls made outside this service.
+    geoapify_credits_per_day: int = Field(default=2700, gt=0)
+    geoapify_credits_per_user_per_day: int = Field(default=150, gt=0)
 
-    # Departures later than this get the cheaper request without live traffic.
-    traffic_window_hours: float = Field(default=3, ge=0)
-    # Longer trips (straight line) use Google's slower but more accurate traffic mode.
-    traffic_optimal_min_km: float = Field(default=100, ge=0)
-    # Google bills a matrix per origin-destination pair.
-    matrix_max_elements: int = Field(default=25, ge=1, le=100)
+    # Seconds. Zero turns a cache off.
+    cache_ttl_nearby_s: int = Field(default=600, ge=0)
+    cache_ttl_suggestions_s: int = Field(default=7 * 86_400, ge=0)
+    cache_ttl_place_details_s: int = Field(default=30 * 86_400, ge=0)
+    cache_ttl_routes_s: int = Field(default=86_400, ge=0)
+
+    # Suggestions below this confidence are left out. Zero shows all of them. Sinhala has its own
+    # value, because Geoapify is much surer of its wrong Sinhala results.
+    suggestion_min_confidence: float = Field(default=0, ge=0, le=1)
+    suggestion_min_confidence_sinhala: float = Field(default=0, ge=0, le=1)
 
     @field_validator("cors_allow_origins", mode="before")
     @classmethod

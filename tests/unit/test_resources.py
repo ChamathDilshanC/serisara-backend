@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import sys
@@ -45,7 +45,7 @@ async def test_using_an_unopened_pool_is_a_programming_error():
 
 
 async def test_httpcore_finds_sniffio():
-    """Without it, every Redis and Google call repeats a slow, failing import."""
+    """Without it, every Redis and Geoapify call repeats a slow, failing import."""
     from httpcore._synchronization import current_async_library
 
     assert current_async_library() == "asyncio"

@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import io
@@ -20,7 +20,7 @@ _ENV = {
     "SUPABASE_URL": "https://project.supabase.test",
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role",
     "DATABASE_URL": "postgresql://test:test@127.0.0.1:1/test",
-    "GOOGLE_MAPS_SERVER_KEY": "test-google-key",
+    "GEOAPIFY_API_KEY": "test-geoapify-key",
     "UPSTASH_REDIS_REST_URL": "https://redis.test",
     "UPSTASH_REDIS_REST_TOKEN": "test-redis-token",
 }

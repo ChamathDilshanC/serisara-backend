@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -26,12 +26,12 @@ class UsageRecorder:
 
     def __init__(self, user_id: uuid.UUID, endpoint: str) -> None:
         """Start an empty record for a caller and an endpoint name."""
-        self._user_id = user_id
+        self.user_id = user_id
         self._endpoint = endpoint
         self._events: list[tuple[str, int]] = []
 
     def record(self, sku: str, units: int = 1) -> None:
-        """Note a successful billable call. ``units`` is the number of billed elements."""
+        """Note a successful billable call. ``units`` is the number of credits it cost."""
         self._events.append((sku, units))
 
     async def flush(self, db: Database) -> None:
@@ -44,7 +44,7 @@ class UsageRecorder:
             return
         try:
             try:
-                await self._insert(db, self._user_id)
+                await self._insert(db, self.user_id)
             except asyncpg.ForeignKeyViolationError:
                 # The account was deleted while its token is still valid.
                 await self._insert(db, None)

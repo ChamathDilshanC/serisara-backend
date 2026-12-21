@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import hashlib
@@ -26,7 +26,7 @@ from upstash_ratelimit.asyncio import Ratelimit
 from upstash_ratelimit.limiter import Response as LimitResult
 
 from app.core.config import Settings
-from app.core.errors import RateLimitedError, ServiceUnavailableError
+from app.core.errors import ProviderQuotaError, RateLimitedError, ServiceUnavailableError
 from app.core.logging import get_logger
 from app.core.metrics import count
 from app.core.redis import RedisGuard, RedisUnavailableError
@@ -76,9 +76,6 @@ class RateLimiter:
         def per_minute(name: str, limit: int) -> Ratelimit:
             return Ratelimit(guard.client, SlidingWindow(limit, _MINUTE_S), prefix=f"rl:{name}")
 
-        def per_day(name: str, limit: int) -> Ratelimit:
-            return Ratelimit(guard.client, FixedWindow(limit, _DAY_S), prefix=f"rl:{name}-day")
-
         def per_hour(name: str, limit: int) -> Ratelimit:
             return Ratelimit(guard.client, SlidingWindow(limit, _HOUR_S), prefix=f"rl:{name}")
 
@@ -89,23 +86,14 @@ class RateLimiter:
 
         self._policies = {
             Group.ROUTES: Policy(
-                signed_in=(
-                    per_minute("routes", settings.rate_limit_routes_per_minute),
-                    per_day("routes", settings.rate_limit_routes_per_day),
-                ),
+                signed_in=(per_minute("routes", settings.rate_limit_routes_per_minute),),
                 fail_closed=True,
             ),
             Group.AUTOCOMPLETE: Policy(
-                (
-                    per_minute("autocomplete", settings.rate_limit_autocomplete_per_minute),
-                    per_day("autocomplete", settings.rate_limit_autocomplete_per_day),
-                )
+                (per_minute("autocomplete", settings.rate_limit_autocomplete_per_minute),)
             ),
             Group.PLACE_DETAILS: Policy(
-                (
-                    per_minute("place-details", settings.rate_limit_place_details_per_minute),
-                    per_day("place-details", settings.rate_limit_place_details_per_day),
-                )
+                (per_minute("place-details", settings.rate_limit_place_details_per_minute),)
             ),
             Group.DISCOVER: Policy(
                 (per_minute("discover", settings.rate_limit_discover_per_minute),),
@@ -157,11 +145,7 @@ class RateLimiter:
         except RedisUnavailableError:
             logger.warning("rate_limit.unavailable", group=group, fail_closed=policy.fail_closed)
             if policy.fail_closed:
-                raise ServiceUnavailableError(
-                    "This is paused because usage limits cannot be checked. Try again shortly.",
-                    code="rate_limiter_unavailable",
-                    headers={"Retry-After": "10"},
-                ) from None
+                raise _unavailable() from None
         return _headers(tightest) if tightest else {}
 
     async def forget(self, user_id: uuid.UUID, email: str | None) -> None:
@@ -187,6 +171,57 @@ class RateLimiter:
         return await self._guard.run(lambda: limit.limit(identity))
 
 
+class CreditBudget:
+    """Limits what the map provider's calls may cost, per user and in total, per UTC day.
+
+    A refused call still counts, so an expensive one can end the day a little early.
+    """
+
+    def __init__(self, guard: RedisGuard, settings: Settings) -> None:
+        """Build the two counters from settings."""
+        self._guard = guard
+        # The name keeps the pattern of the other counters, so RateLimiter.forget clears it.
+        self._per_user = Ratelimit(
+            guard.client,
+            FixedWindow(settings.geoapify_credits_per_user_per_day, _DAY_S),
+            prefix="rl:credits",
+        )
+        self._shared = Ratelimit(
+            guard.client, FixedWindow(settings.geoapify_credits_per_day, _DAY_S), "rl:credits-total"
+        )
+
+    async def spend(self, user_id: uuid.UUID, credits: int) -> None:
+        """Reserve the credits of one call before it is made.
+
+        Raises:
+            RateLimitedError: If the user's credits of the day are used up.
+            ProviderQuotaError: If the credits of the day are used up for everyone.
+            ServiceUnavailableError: If Redis is down, because calls must not run unlimited.
+        """
+        try:
+            own = await self._guard.run(lambda: self._per_user.limit(str(user_id), credits))
+            if not own.allowed:
+                raise _rejected("credits", "caller", own)
+            shared = await self._guard.run(lambda: self._shared.limit("all", credits))
+        except RedisUnavailableError:
+            logger.warning("rate_limit.unavailable", group="credits", fail_closed=True)
+            raise _unavailable() from None
+        if not shared.allowed:
+            logger.error("provider.budget_exhausted")
+            raise ProviderQuotaError(
+                "Map searches and routes are used up for today. Try again tomorrow.",
+                headers={"Retry-After": str(_seconds_until(shared.reset))},
+            )
+
+
+def _unavailable() -> ServiceUnavailableError:
+    return ServiceUnavailableError(
+        "This is paused because usage limits cannot be checked. Try again shortly.",
+        code="rate_limiter_unavailable",
+        headers={"Retry-After": "10"},
+    )
+
+
 def _email_identity(email: str) -> str:
     """Hash an address, so that Redis never holds it in a readable form."""
     return hashlib.sha256(email.strip().lower().encode()).hexdigest()
@@ -204,7 +239,7 @@ def _headers(result: LimitResult) -> dict[str, str]:
     }
 
 
-def _rejected(group: Group, scope: str, result: LimitResult) -> RateLimitedError:
+def _rejected(group: str, scope: str, result: LimitResult) -> RateLimitedError:
     logger.info("rate_limit.rejected", group=group, scope=scope)
     count("rate_limited")
     seconds = _seconds_until(result.reset)
