@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import re
@@ -20,11 +20,24 @@ import pytest
 from app.api.pages import legal
 from app.api.pages.legal import Document, LegalDetails, read_details, read_source
 from app.api.pages.render import LANGUAGES
+from app.core.config import Settings
 from app.schemas.common import Language
 
 DOCUMENTS: tuple[Document, ...] = get_args(Document)
 PLACEHOLDERS = {"LEGAL_NAME", "CONTACT_EMAIL", "COUNTRY_OF_RESIDENCE", "EFFECTIVE_DATE"}
-GOOGLE_LINKS = ("https://maps.google.com/help/terms_maps/", "https://policies.google.com/privacy")
+LINKS: dict[Document, tuple[str, ...]] = {
+    "terms": (
+        "https://www.geoapify.com/",
+        "https://www.openstreetmap.org/copyright",
+        "https://maps.google.com/help/terms_maps/",
+        "https://policies.google.com/privacy",
+    ),
+    "privacy": (
+        "https://www.geoapify.com/privacy-policy/",
+        "https://policies.google.com/privacy",
+    ),
+}
+SERVICES = ("Geoapify", "Google Maps", "Waze", "Supabase", "Vercel", "Upstash", "Sentry", "PostHog")
 
 every_page = pytest.mark.parametrize(
     ("document", "language"), [(name, code) for name in DOCUMENTS for code in LANGUAGES]
@@ -58,7 +71,7 @@ async def test_page_is_complete(
     assert f'href="/account/delete?lang={language}"' in page
     other = "privacy" if document == "terms" else "terms"
     assert f'href="/legal/{other}?lang={language}"' in page
-    for link in GOOGLE_LINKS[document == "privacy" :]:
+    for link in LINKS[document]:
         assert f'href="{link}"' in page
     # Nothing is loaded from elsewhere, and nothing runs.
     assert "<script" not in page
@@ -127,5 +140,16 @@ def test_translations_have_the_structure_of_the_english_text(document: Document)
 def test_privacy_policy_names_every_service() -> None:
     for language in LANGUAGES:
         text = read_source("privacy", language)
-        for service in ("Google Maps", "Supabase", "Vercel", "Upstash", "Sentry", "PostHog"):
+        for service in SERVICES:
             assert service in text
+
+
+def test_privacy_policy_gives_the_lifetimes_of_the_caches(settings: Settings) -> None:
+    """If a lifetime changes, the policy must change first, in all languages."""
+    days = (settings.cache_ttl_suggestions_s / 86_400, settings.cache_ttl_place_details_s / 86_400)
+    assert days == (7, 30)
+    assert settings.cache_ttl_routes_s == 24 * 3600
+    for language in LANGUAGES:
+        kept = [line for line in read_source("privacy", language).splitlines() if line[:2] == "| "]
+        assert any("Geoapify" in line and "7" in line and "30" in line for line in kept)
+        assert any("24" in line and "Geoapify" not in line for line in kept)
