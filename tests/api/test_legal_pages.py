@@ -34,10 +34,23 @@ LINKS: dict[Document, tuple[str, ...]] = {
     ),
     "privacy": (
         "https://www.geoapify.com/privacy-policy/",
+        "https://www.met.no/en/About-us/privacy",
+        "https://www.apple.com/legal/privacy/",
         "https://policies.google.com/privacy",
     ),
 }
-SERVICES = ("Geoapify", "Google Maps", "Waze", "Supabase", "Vercel", "Upstash", "Sentry", "PostHog")
+SERVICES = (
+    "Geoapify",
+    "MET Norway",
+    "Google Maps",
+    "Waze",
+    "Apple Maps",
+    "Supabase",
+    "Vercel",
+    "Upstash",
+    "Sentry",
+    "PostHog",
+)
 
 every_page = pytest.mark.parametrize(
     ("document", "language"), [(name, code) for name in DOCUMENTS for code in LANGUAGES]
@@ -153,3 +166,5 @@ def test_privacy_policy_gives_the_lifetimes_of_the_caches(settings: Settings) ->
         kept = [line for line in read_source("privacy", language).splitlines() if line[:2] == "| "]
         assert any("Geoapify" in line and "7" in line and "30" in line for line in kept)
         assert any("24" in line and "Geoapify" not in line for line in kept)
+        # The weather, which is not built yet.
+        assert any("12" in line for line in kept)

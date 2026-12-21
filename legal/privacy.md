@@ -32,12 +32,14 @@ The app asks for your position only after you tap "Use my location", and reads i
 - to find places near you: our server gets the rounded position, and keeps the list of places for such a position for up to 10 minutes, without your account
 - to improve search suggestions: Geoapify gets an area of about 11 kilometres
 - for directions from where you are: Geoapify gets the rounded position as the start
+- in Explore, if you choose "My location": Geoapify gets the position rounded to about 1 kilometre, with the distance and the kind of place you look for
+- for the weather: MET Norway gets the middle of an area of about 5 kilometres
 
-We keep no history of where you were. If you save a trip that starts at your position, that stop is saved with the trip. You can take the permission back in the settings of your phone, and Serisara still works.
+We keep no history of where you were. The same areas are used for any other place that you choose. If you save a trip that starts at your position, that stop is saved with the trip. You can take the permission back in the settings of your phone, and Serisara still works.
 
 ## 4. What stays on your phone
 
-Your sign-in, saved trips and places, offline guides with photos, your last searches, your language, and changes that still wait to be uploaded. Signing out removes the sign-in, trips, saved places and waiting changes. Deleting the account removes everything but the language. Depending on its settings, your phone may include app data in its own backups with Google or Apple.
+Your sign-in, saved trips and places, offline guides with photos, your last searches, the last results of Explore with their weather, your language, and changes that still wait to be uploaded. Signing out removes the sign-in, trips, saved places, the results of Explore and waiting changes. Deleting the account removes everything but the language. Depending on its settings, your phone may include app data in its own backups with Google or Apple.
 
 ## 5. Who else receives data
 
@@ -46,12 +48,13 @@ We use these services to run Serisara. They work for us, and get only what their
 | Service | Task | Receives |
 | --- | --- | --- |
 | [Supabase](https://supabase.com/privacy) | Database and sign-in | Everything in section 2 |
-| [Geoapify](https://www.geoapify.com/privacy-policy/) | Place search and routes | The words you search for, the rough area and the stops of a route, from our server. Not who you are, and not your IP address. It keeps requests for up to 24 hours in the European Union |
+| [Geoapify](https://www.geoapify.com/privacy-policy/) | Place search and routes | The words you search for, the rough area, distance and kind of place in Explore, and the stops of a route, from our server. Not who you are, and not your IP address. It keeps requests for up to 24 hours in the European Union |
+| [MET Norway](https://www.met.no/en/About-us/privacy), the weather service of Norway | Weather forecasts | An area of about 5 kilometres, from our server. Not who you are, and not your IP address. It keeps logs of our requests in Norway |
 | [Vercel](https://vercel.com/legal/privacy-notice) | Runs our server | Your requests. Its logs can hold your IP address and the address of a request, which can contain a rounded position |
-| [Upstash](https://upstash.com/trust/privacy.pdf) | Counts requests for the limits, stops a trip from being saved twice, and keeps answers of Geoapify for a while | Account number, IP address, number of a new trip, or a scrambled form of an email address, for up to one day. Kept answers do not say who asked; section 6 says how long they stay |
+| [Upstash](https://upstash.com/trust/privacy.pdf) | Counts requests for the limits, stops a trip from being saved twice, and keeps answers of Geoapify and MET Norway for a while | Account number, IP address, number of a new trip, or a scrambled form of an email address, for up to one day. Kept answers do not say who asked; section 6 says how long they stay |
 | Email service | Delivers our codes | Your email address |
 
-**Google Maps and Waze.** The app shows no map of its own. If you open a route in Google Maps or Waze, or sign in with Google, your phone connects directly to Google. Google then sees your IP address, data about your device and, for a route, the positions of its stops. It decides for itself what it does with this data, under the [Google Privacy Policy](https://policies.google.com/privacy).
+**Google Maps, Waze and Apple Maps.** The app shows no map of its own. If you open a route or an area in Google Maps or Waze, or sign in with Google, your phone connects directly to Google. Google then sees your IP address, data about your device and, for a route, the positions of its stops. It decides for itself what it does with this data, under the [Google Privacy Policy](https://policies.google.com/privacy). If a link to Google Maps cannot be opened on an iPhone, the app opens Apple Maps instead. Apple then gets the same positions, under the [Apple Privacy Policy](https://www.apple.com/legal/privacy/).
 
 **Error reports and statistics.** The app can send error reports to Sentry and anonymous counts, such as "a route was calculated", to PostHog. Our server can send error reports to Sentry. None of them contain your name, email address, position or searches. Both services are switched off at the moment.
 
@@ -68,6 +71,7 @@ We give data to authorities only if the law forces us to.
 | Account and everything in section 2 | Until you delete it or your account |
 | Suggestions and places that Geoapify finds, without your account | Suggestions up to 7 days, places up to 30 days |
 | Calculated routes with their stops, without your account | Up to 24 hours |
+| Weather forecasts for an area, without your account | Up to 12 hours |
 | Counters for the limits | Up to one day |
 | Logs of our service providers | Up to one day at Vercel and 7 days at Supabase |
 | Backups of the database | Up to 7 days. Deleted data disappears from them after that time |

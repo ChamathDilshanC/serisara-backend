@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Changed
 
+- The privacy policy describes the coming Explore tab and weather: which areas Geoapify and MET Norway receive, how long forecasts are kept, and what stays on the phone. It also names Apple Maps, which opens if a link to Google Maps cannot.
 - **Breaking:** places and routes come from Geoapify instead of Google. `google_place_id` in suggestions and place details is now `provider_place_id`. `POST /v1/routes/compute` takes at most 8 stops, returns one route, and all its times are estimates without live traffic. The service needs `GEOAPIFY_API_KEY` instead of `GOOGLE_MAPS_SERVER_KEY`. See [ADR 0004](docs/ADR/0004-geoapify-for-places-and-routes.md).
 - Suggestions, place details and routes are cached for 7 days, 30 days and 24 hours. `cached` in route responses is in use again.
 - Place search answers 503 while Redis is down, as routes already did, because its cost cannot be limited then.
