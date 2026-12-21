@@ -29,6 +29,7 @@ These steps need your accounts. Do them once per environment, staging first.
 2. **Sign-in:** the hosted project does not read `supabase/config.toml`. In the dashboard under Authentication:
    - Put the content of [confirm_signup_code.html](../supabase/templates/confirm_signup_code.html) into the template "Confirm sign up", with the subject "Welcome to Serisara: your code", and the content of [sign_in_code.html](../supabase/templates/sign_in_code.html) into "Magic link or OTP", with the subject "Your Serisara code". With the default templates people get a link instead of the code that the app asks for. Set the code length to 6. The account deletion uses the "Magic link or OTP" email.
    - Turn on "Confirm email" for the email provider. While it is off, Supabase confirms new addresses by itself and sends them the "Magic link or OTP" email instead of the welcome email.
+   - Set "Email OTP Length" to 6 and "Email OTP Expiration" to 3600 seconds. A hosted project can start with 8 digits, which the app and the page for deleting an account refuse, and the emails promise one hour.
    - Configure your own SMTP server. Supabase's built-in one is meant for tests and sends only a few emails per hour.
    - Add `serisara://auth` to the redirect URLs.
    - Under Audit Logs, turn off writing to the database, or leave it on: account deletion clears the user's entries either way.
