@@ -8,7 +8,7 @@ Google Maps Platform needs a billing account with a payment card, and its terms 
 
 Geoapify has a free plan without a card: 3,000 credits a day and 5 requests per second. Its data comes mainly from OpenStreetMap, and it allows caching and storing results. It needs visible credits for Geoapify and OpenStreetMap.
 
-Real requests on 2026-12-21 (32 searches, 6 routes) showed:
+Real requests on 2026-12-21 (32 searches, 6 routes, 2 place details) showed:
 
 | Topic | Result |
 | --- | --- |
@@ -46,5 +46,4 @@ Real requests on 2026-12-21 (32 searches, 6 routes) showed:
 - Search in Sinhala depends on our own names. Add them with every curated place.
 - Written instructions are in English only.
 - The key travels in the address of each request, so addresses must never be logged. A test checks the logs.
-- Place details follow Geoapify's documentation and have not been checked with a real request yet. `scripts/smoke_geoapify.py --details-only` does that.
 - **Assumption:** Geoapify counts its day in UTC, as this service does.

@@ -1,6 +1,6 @@
 # Deployment
 
-**Status: Proposed.** Nothing is deployed, and no hosted project has been created. Production deployments and hosted migrations need the maintainer's explicit authorization.
+**Status: Proposed.** No production release yet. The maintainer has set up the hosted sign-in settings in Supabase and `GEOAPIFY_API_KEY` in Vercel (2026-12-21). Production deployments and hosted migrations need the maintainer's explicit authorization.
 
 | Environment | API | Database | Redis |
 | --- | --- | --- | --- |
