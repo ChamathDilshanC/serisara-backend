@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api.pages import account_deletion, legal
+from app.api.pages import account_deletion, landing, legal
 from app.api.resources import lifespan
 from app.api.v1 import discover, explore, health, me, offline, places, routes, trips, weather
 from app.core.config import Settings, get_settings
@@ -81,6 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=API_VERSION,
         description="Multi-stop trip planning for Sri Lanka.",
         lifespan=lifespan,
+        # Without the document, FastAPI serves neither /docs nor /redoc.
+        openapi_url="/openapi.json" if settings.are_api_docs_public else None,
     )
     app.state.settings = settings
     app.state.token_verifier = TokenVerifier(settings.supabase_base_url)
@@ -114,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware, report=create_error_reporter(settings))
     for router in _ROUTERS:
         app.include_router(router, prefix="/v1")
+    app.include_router(landing.router)
     app.include_router(account_deletion.router)
     app.include_router(legal.router)
     return app

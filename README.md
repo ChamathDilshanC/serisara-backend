@@ -30,7 +30,7 @@ docker exec supabase_db_serisara psql -U postgres -c "update public.places set s
 
 To use the app on a real phone, follow [testing with a phone](docs/PHONE_TESTING.md).
 
-Open <http://localhost:8000/docs>. The service refuses to start if a required variable is missing. It starts without a database or Redis, and `/v1/health/ready` then reports what is unavailable.
+Open <http://localhost:8000> for an overview and <http://localhost:8000/docs> for the API. The service refuses to start if a required variable is missing. It starts without a database or Redis, and `/v1/health/ready` then reports what is unavailable.
 
 ## Configuration
 

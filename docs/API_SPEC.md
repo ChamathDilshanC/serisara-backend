@@ -1,6 +1,6 @@
 # API specification
 
-Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/openapi.json`, Swagger UI at `/docs` and ReDoc at `/redoc`. A test fails if the rows marked Implemented differ from the OpenAPI document.
+Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/openapi.json`, Swagger UI at `/docs` and ReDoc at `/redoc`, except in production, where all three answer 404 unless `API_DOCS=true`. `/` is a web page about the service and not part of the API. A test fails if the rows marked Implemented differ from the OpenAPI document.
 
 ## Endpoints
 

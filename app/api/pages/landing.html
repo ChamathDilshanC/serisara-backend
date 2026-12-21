@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serisara API</title>
+<meta name="description" content="The service behind Serisara, a travel guide and route planner for Sri Lanka.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231B1B1B'/%3E%3Cg transform='translate(10 10.6) scale(.8)'%3E%3Cpath fill='%23fff' d='M52 10.5H32A24.5 24.5 0 0 0 32 59.5H68A5.5 5.5 0 0 1 68 70.5H21A9.5 9.5 0 0 0 21 89.5H68A24.5 24.5 0 0 0 68 40.5H32A5.5 5.5 0 0 1 32 29.5H52A9.5 9.5 0 0 0 52 10.5Z'/%3E%3Ccircle cx='79' cy='20' r='11' fill='%23E5383B'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+@font-face { font-family: Company; font-display: swap;
+  src: url(data:font/woff2;base64,$font) format("woff2") }
+:root { color-scheme: light; --ink: #1b1b1b; --muted: #6b6b6b; --soft: #f6f6f6; --stop: #e5383b }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-behavior: smooth }
+body { margin: 0; color: var(--ink); background: #fff; font: 1.0625rem/1.6 system-ui, sans-serif }
+h1, h2, h3 { font-family: Company, system-ui, sans-serif; font-weight: 400; line-height: 1.12;
+  margin: 0; text-wrap: balance }
+h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); max-width: 11ch }
+h2 { font-size: clamp(1.75rem, 4vw, 2.75rem); margin-bottom: .75rem }
+h3 { font-size: 1.25rem; line-height: 1.3 }
+p { margin: 0; max-width: 62ch }
+a { color: inherit; text-underline-offset: .2em }
+:focus-visible { outline: 3px solid var(--stop); outline-offset: 3px }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 clamp(1.25rem, 5vw, 3rem) }
+header { position: relative; overflow: hidden; color: #fff; background: var(--ink) }
+header .wrap { position: relative; padding-top: 2rem; padding-bottom: clamp(3rem, 9vw, 6.5rem) }
+.logo { display: block; width: 10.5rem; height: auto; margin-bottom: clamp(3.5rem, 11vw, 7.5rem) }
+.road { position: absolute; right: -9rem; top: -3rem; height: 128%; width: auto }
+header p { margin-top: 1.25rem; color: #e8e8e8; font-size: 1.1875rem; max-width: 46ch }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem }
+.actions a, .status { display: inline-flex; align-items: center; gap: .625rem; min-height: 3rem;
+  padding: .5rem 1.25rem; border-radius: 1.5rem; font-weight: 600; text-decoration: none }
+.actions a { color: var(--ink); background: #fff; transition: transform .2s }
+.actions a:hover { transform: translateY(-2px) }
+.status { border: 1px solid #6b6b6b; background: var(--ink) }
+.status i { width: .75rem; height: .75rem; border-radius: 50%; background: #9a9a9a }
+.status.ok i { background: #4cc38a }
+.status.bad i { background: var(--stop) }
+section { padding: clamp(3.5rem, 8vw, 6rem) 0 }
+.soft { background: var(--soft) }
+.lead { color: var(--muted) }
+.flow { display: grid; grid-template-columns: minmax(0, 4fr) 3.5rem minmax(0, 4fr) 3.5rem
+  minmax(0, 7fr); align-items: center; margin-top: 2.5rem }
+.box { padding: 1.25rem; border-radius: 1rem; background: #fff }
+.box p { margin-top: .25rem; font-size: .9375rem; line-height: 1.5; color: var(--muted) }
+.api { color: #fff; background: var(--ink) }
+.api p { color: #e8e8e8 }
+.line { height: .5rem; margin: 0 .5rem; border-radius: .25rem; background: var(--ink);
+  position: relative }
+.line::after { content: ""; position: absolute; right: -.25rem; top: -.25rem; width: 1rem;
+  height: 1rem; border-radius: 50%; background: var(--stop) }
+.stack { display: grid; gap: .75rem }
+.pair { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 2.25rem 2.5rem; margin: 2.5rem 0 0 }
+.areas dt { font: 1.25rem/1.3 Company, system-ui, sans-serif }
+.areas dd { margin: .375rem 0 0; color: var(--muted) }
+.scroll { overflow-x: auto; margin-top: 2rem }
+table { border-collapse: collapse; width: 100% }
+th, td { padding: .875rem 1.25rem .875rem 0; text-align: start; vertical-align: top;
+  border-bottom: 1px solid #d2d2d2 }
+footer { padding: 2.5rem 0; color: #e8e8e8; background: var(--ink); font-size: .9375rem }
+footer p { max-width: none }
+footer nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-bottom: .75rem }
+footer nav a { padding: .625rem 0 }
+@media (max-width: 52rem) {
+  .flow { grid-template-columns: minmax(0, 1fr); justify-items: stretch }
+  .line { width: .5rem; height: 2.25rem; margin: .5rem auto }
+  .line::after { right: -.25rem; top: auto; bottom: -.25rem }
+  .road { right: -17rem; opacity: .55 }
+}
+@media (max-width: 30rem) { .pair { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  .actions a { transition: none }
+}
+</style>
+</head>
+<body>
+<header>
+<svg class="road" viewBox="0 0 100 100" aria-hidden="true"><path fill="#2f2f2f" d="M52 10.5H32A24.5 24.5 0 0 0 32 59.5H68A5.5 5.5 0 0 1 68 70.5H21A9.5 9.5 0 0 0 21 89.5H68A24.5 24.5 0 0 0 68 40.5H32A5.5 5.5 0 0 1 32 29.5H52A9.5 9.5 0 0 0 52 10.5Z"/><circle cx="79" cy="20" r="11" fill="#e5383b"/></svg>
+<div class="wrap">
+<svg class="logo" role="img" aria-label="Serisara" viewBox="0 -760.55 4935 821.1"><g transform="translate(-76.5 -852.35) scale(10.2)"><path fill="#FFFFFF" d="M52 10.5H32A24.5 24.5 0 0 0 32 59.5H68A5.5 5.5 0 0 1 68 70.5H21A9.5 9.5 0 0 0 21 89.5H68A24.5 24.5 0 0 0 68 40.5H32A5.5 5.5 0 0 1 32 29.5H52A9.5 9.5 0 0 0 52 10.5Z"/><circle cx="79" cy="20" r="11" fill="#E5383B"/></g><path fill="#FFFFFF" transform="translate(1000 0)" d="M190 -514C190 -558 225 -576 297 -576C373 -575 450 -549 496 -488L568 -609C504 -682 402 -712 292 -712C129 -712 32 -653 32 -518C32 -247 424 -307 424 -206C424 -152 374 -123 305 -123C262 -123 170 -137 170 -220H22C22 -30 176 13 311 13C477 13 582 -46 582 -187C582 -464 190 -379 190 -514ZM1152 -202C1151 -201 1150 -200 1149 -199C1104 -140 1007 -127 951 -127C850 -127 792 -163 782 -240H1193V-320C1193 -392 1135 -546 909 -546C706 -546 623 -412 623 -266C623 -75 768 13 918 13C1068 13 1151 -18 1200 -74ZM916 -406C986 -406 1037 -371 1040 -320H786C798 -374 834 -406 916 -406ZM1596 -543C1585 -544 1574 -545 1562 -545C1496 -545 1452 -516 1422 -480V-533H1266V0H1422V-264C1422 -358 1485 -401 1543 -401C1562 -401 1580 -396 1596 -387ZM1802 0V-533H1646V0ZM2024 -386C2024 -413 2049 -428 2101 -428C2171 -428 2242 -409 2272 -351L2318 -453C2283 -530 2178 -545 2098 -545C1948 -545 1877 -479 1877 -379C1877 -181 2182 -226 2182 -152C2182 -113 2143 -109 2093 -109C2062 -109 1996 -116 1996 -177H1867C1865 -9 2003 12 2097 12C2246 12 2330 -49 2330 -153C2330 -375 2024 -298 2024 -386ZM2938 -4V-267C2938 -429 2825 -549 2656 -549C2487 -549 2374 -429 2374 -267C2374 -85 2486 12 2625 12C2688 12 2742 -6 2782 -42V-4ZM2656 -124C2574 -124 2528 -185 2528 -267C2528 -349 2574 -410 2656 -410C2738 -410 2784 -349 2784 -267C2784 -185 2738 -124 2656 -124ZM3342 -543C3331 -544 3320 -545 3308 -545C3242 -545 3198 -516 3168 -480V-533H3012V0H3168V-264C3168 -358 3231 -401 3289 -401C3308 -401 3326 -396 3342 -387ZM3935 -4V-267C3935 -429 3822 -549 3653 -549C3484 -549 3371 -429 3371 -267C3371 -85 3483 12 3622 12C3685 12 3739 -6 3779 -42V-4ZM3653 -124C3571 -124 3525 -185 3525 -267C3525 -349 3571 -410 3653 -410C3735 -410 3781 -349 3781 -267C3781 -185 3735 -124 3653 -124ZM1724 -563C1772 -563 1811 -602 1811 -651C1811 -699 1772 -739 1724 -739C1675 -739 1636 -699 1636 -651C1636 -602 1675 -563 1724 -563Z"/></svg>
+<h1>The service behind every stop</h1>
+<p>Serisara is a travel guide and route planner for Sri Lanka. This service finds places, calculates routes with arrival times, and adds the weather. The Serisara app talks to it.</p>
+<div class="actions">$docs<span class="status" id="status" role="status"><i></i><span>Checking the status</span></span></div>
+</div>
+</header>
+<main>
+<section class="soft"><div class="wrap">
+<h2>How it fits together</h2>
+<p class="lead">The app never calls the map or weather provider itself. Every request goes through this service, which checks who asks, looks in the cache first, and keeps the daily limits.</p>
+<div class="flow">
+<div class="stack">
+<div class="box"><h3>Mobile app</h3><p>Expo, for iPhone and Android. English, Sinhala and Tamil.</p></div>
+<div class="box"><h3>Google Maps, Waze</h3><p>Opened by a link from the app, for the map and navigation.</p></div>
+</div>
+<div class="line" aria-hidden="true"></div>
+<div class="box api"><h3>Serisara API</h3><p>FastAPI on Vercel, running in Singapore.</p></div>
+<div class="line" aria-hidden="true"></div>
+<div class="stack pair">
+<div class="box"><h3>Supabase</h3><p>Accounts, and a Postgres database with places and trips.</p></div>
+<div class="box"><h3>Upstash Redis</h3><p>Cache and limits.</p></div>
+<div class="box"><h3>Geoapify</h3><p>Place search and routes, from OpenStreetMap.</p></div>
+<div class="box"><h3>MET Norway</h3><p>Weather forecasts.</p></div>
+<div class="box"><h3>Resend</h3><p>Delivers the emails with sign-in codes for Supabase.</p></div>
+</div>
+</div>
+</div></section>
+<section><div class="wrap">
+<h2>What the API does</h2>
+<p class="lead">$docs_note</p>
+<dl class="areas">
+<div data-tags="account"><dt>Accounts</dt><dd>People sign in with a code by email, handled by Supabase. The service checks their token, and deletes an account with all its data on request.</dd></div>
+<div data-tags="places discover"><dt>Places</dt><dd>Search in English, Sinhala and Tamil, our own places near a point, details, tips and reviews.</dd></div>
+<div data-tags="explore"><dt>Explore</dt><dd>What lies around a town within 5 to 50 kilometres, by kind. Our own places come first.</dd></div>
+<div data-tags="routes"><dt>Routes</dt><dd>Distance, travel time and arrival at each stop, and the best order of the stops. Times are estimates without live traffic.</dd></div>
+<div data-tags="trips"><dt>Trips</dt><dd>Saved trips with their stops and start time, visible only to their owner.</dd></div>
+<div data-tags="weather"><dt>Weather</dt><dd>The forecast for a point, or for each stop at the time of arrival.</dd></div>
+<div data-tags="offline"><dt>Offline guides</dt><dd>One download per region with places, tips and photos.</dd></div>
+<div data-tags="health"><dt>Health</dt><dd>Whether the service, its database and its cache answer. The status on this page comes from there.</dd></div>
+</dl>
+</div></section>
+<section class="soft"><div class="wrap">
+<h2>Environments</h2>
+<p class="lead">You are looking at <strong>$environment</strong>.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Environments"><table>
+<thead><tr><th>Environment</th><th>Purpose</th><th>API documentation</th></tr></thead>
+<tbody>
+<tr><td>Development</td><td>On the computer of a developer, with a local database</td><td>Open</td></tr>
+<tr><td>Staging</td><td>Tests with real providers before a release</td><td>Open</td></tr>
+<tr><td>Production</td><td>The app of the public</td><td>Closed</td></tr>
+</tbody></table></div>
+</div></section>
+</main>
+<footer><div class="wrap">
+<nav aria-label="Legal"><a href="/legal/terms">Terms of Use</a><a href="/legal/privacy">Privacy Policy</a><a href="/account/delete">Delete your account</a></nav>
+<p>Places and routes: <a href="https://www.geoapify.com/">Powered by Geoapify</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. Weather: <a href="https://api.met.no/">MET Norway</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adapted.</p>
+</div></footer>
+<script>
+const box = document.getElementById("status");
+const show = (kind, text) => { box.classList.add(kind); box.lastElementChild.textContent = text };
+fetch("/v1/health/ready", { signal: AbortSignal.timeout(8000) })
+  .then((response) => response.json())
+  .then(({ checks }) => {
+    const down = Object.keys(checks).filter((name) => checks[name] !== "ok");
+    if (down.length) show("bad", "Not available: " + down.join(", "));
+    else show("ok", "All systems work");
+  })
+  .catch(() => show("bad", "The status cannot be loaded"));
+</script>
+</body>
+</html>

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Vercel sets VERCEL=1. Forwarded client IP headers are trusted only there.
     vercel: bool = False
+    # Whether anyone may read /docs, /redoc and /openapi.json. Empty: not in production.
+    api_docs: bool | None = None
 
     supabase_url: HttpUrl
     supabase_service_role_key: SecretStr
@@ -100,6 +102,11 @@ class Settings(BaseSettings):
         if self.upstash_emulator and self.env in {"staging", "production"}:
             raise ValueError("upstash_emulator is for local development only")
         return self
+
+    @property
+    def are_api_docs_public(self) -> bool:
+        """Whether the API documentation is served. An explicit setting wins."""
+        return self.env != "production" if self.api_docs is None else self.api_docs
 
     @property
     def supabase_base_url(self) -> str:

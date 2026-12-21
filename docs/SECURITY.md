@@ -46,6 +46,12 @@ Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unkn
 
 Free text is capped in length and refused if it contains NUL characters. Place IDs are restricted to letters, digits, `_` and `-`, so they cannot alter the URL of the provider call.
 
+## Public pages
+
+**Implemented:** `/` explains the service to anyone. It names products and purposes, but no address, variable or version, and of the API only the path of the health check, and a test checks that no setting appears in it. Its policy allows one style, one script and one font by hash or from inside the page, and requests to the service itself only. The script asks `/v1/health/ready` once per visit.
+
+The API documentation is closed in production (`API_DOCS`). It would show strangers every endpoint, field and limit, and only our own app needs the API. This is an extra layer and no protection by itself: sign-in, ownership checks and rate limits must hold even if everybody knows the document. In staging it stays open for testing.
+
 ## Rate limiting and client addresses
 
 **Implemented.** Signed-in callers are limited by user ID, anonymous ones by IP address. `X-Vercel-Forwarded-For` is read only when the platform sets `VERCEL=1`, because Vercel's proxy overwrites it. Anywhere else the header could be forged, so the connection's address is used. **Assumption:** nothing can reach the function except through Vercel's proxy. If another proxy is placed in front of Vercel, review this. IPv6 callers are grouped by /64 network.
