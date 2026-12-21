@@ -162,9 +162,9 @@ def test_privacy_policy_gives_the_lifetimes_of_the_caches(settings: Settings) ->
     days = (settings.cache_ttl_suggestions_s / 86_400, settings.cache_ttl_place_details_s / 86_400)
     assert days == (7, 30)
     assert settings.cache_ttl_routes_s == 24 * 3600
+    assert settings.cache_max_age_weather_s == 12 * 3600
     for language in LANGUAGES:
         kept = [line for line in read_source("privacy", language).splitlines() if line[:2] == "| "]
         assert any("Geoapify" in line and "7" in line and "30" in line for line in kept)
         assert any("24" in line and "Geoapify" not in line for line in kept)
-        # The weather, which is not built yet.
         assert any("12" in line for line in kept)

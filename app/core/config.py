@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # True only for the local Redis in compose.yaml.
     upstash_emulator: bool = False
     sentry_dsn: SecretStr | None = None
+    # Sent to MET Norway with every request, as its terms require. Without it there is no
+    # weather. Secret, because it is an address of a person.
+    met_norway_contact: SecretStr | None = None
 
     cors_allow_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     max_request_bytes: int = Field(default=100 * 1024, gt=0)
@@ -51,6 +54,8 @@ class Settings(BaseSettings):
     rate_limit_place_details_per_minute: int = Field(default=60, gt=0)
     rate_limit_discover_per_minute: int = Field(default=120, gt=0)
     rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
+    rate_limit_weather_per_minute: int = Field(default=60, gt=0)
+    rate_limit_weather_summaries_per_minute: int = Field(default=30, gt=0)
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)
     rate_limit_deletion_codes_per_hour: int = Field(default=3, gt=0)
     rate_limit_deletions_per_hour: int = Field(default=5, gt=0)
@@ -62,11 +67,18 @@ class Settings(BaseSettings):
     geoapify_credits_per_day: int = Field(default=2700, gt=0)
     geoapify_credits_per_user_per_day: int = Field(default=150, gt=0)
 
+    # MET Norway allows 20. Two windows can meet, so half of it is safe.
+    met_norway_requests_per_second: int = Field(default=10, gt=0, le=10)
+
     # Seconds. Zero turns a cache off.
     cache_ttl_nearby_s: int = Field(default=600, ge=0)
     cache_ttl_suggestions_s: int = Field(default=7 * 86_400, ge=0)
     cache_ttl_place_details_s: int = Field(default=30 * 86_400, ge=0)
     cache_ttl_routes_s: int = Field(default=86_400, ge=0)
+    # MET Norway asks for 3 hours between two requests for a place outside northern Europe.
+    # The second value is how old a forecast may get while no newer one can be fetched.
+    cache_ttl_weather_s: int = Field(default=3 * 3_600, ge=3 * 3_600)
+    cache_max_age_weather_s: int = Field(default=12 * 3_600, ge=3 * 3_600)
 
     # Suggestions below this confidence are left out. Zero shows all of them. Sinhala has its own
     # value, because Geoapify gives wrong Sinhala results up to 0.95; see docs/PERFORMANCE.md.

@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from typing import Any
@@ -17,7 +17,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.pages import account_deletion, legal
 from app.api.resources import lifespan
-from app.api.v1 import discover, health, me, offline, places, routes, trips
+from app.api.v1 import discover, health, me, offline, places, routes, trips, weather
 from app.core.config import Settings, get_settings
 from app.core.errors import PROBLEM_MEDIA_TYPE, register_error_handlers
 from app.core.logging import configure_logging
@@ -39,6 +39,7 @@ _ROUTERS = (
     routes.router,
     places.router,
     discover.router,
+    weather.router,
     trips.router,
     offline.router,
     me.router,

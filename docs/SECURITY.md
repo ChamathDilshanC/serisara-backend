@@ -60,13 +60,15 @@ Autocomplete sends Geoapify the user's position rounded to about 11 km. A route 
 
 Routes, suggestions and place details are cached in Redis, routes for 24 hours. The keys are hashed and hold no user ID. A cached route does contain the line between its points, but nothing says who asked for it. It is therefore not removed with an account and expires by itself.
 
-The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. Vercel keeps them for one hour on Hobby and one day on Pro ([limits](https://vercel.com/docs/logs/runtime#limits), read on 2026-12-17). The privacy policy says so.
+The `GET` endpoints for search, discovery and weather carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. Vercel keeps them for one hour on Hobby and one day on Pro ([limits](https://vercel.com/docs/logs/runtime#limits), read on 2026-12-17). The privacy policy says so.
 
 Trips are private unless the owner sets `is_public`.
 
 Photo links in offline packs are signed with the service role key on the server and expire after 24 hours. The `place-photos` bucket is public, so the signature protects nothing today; it keeps the contract stable if the bucket becomes private.
 
 Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains the error type, the stack trace with source lines, the request ID and the route template. Messages, variables, URLs, headers, bodies and user data are left out, and a test checks this. Delivery to a real Sentry project is **not verified**.
+
+MET Norway receives the centre of an area of about 5.5 km and the contact address in `MET_NORWAY_CONTACT`, nothing about the user. The address is a person's, so it is treated as a secret: it is never logged or documented. Weather for several points is requested with `POST`, so the points of a trip stay out of the host's request logs.
 
 ## Google data
 

@@ -10,9 +10,11 @@ Created: 2026-12-17
 Last Modified: 2026-12-21
 """
 
+import asyncio
 import hashlib
 import ipaddress
 import math
+import random
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -38,6 +40,7 @@ _MINUTE_S = 60
 _HOUR_S = 3_600
 _DAY_S = 86_400
 _SCAN_COUNT = 1_000
+_PACE_TRIES = 3
 
 
 class Group(StrEnum):
@@ -47,10 +50,16 @@ class Group(StrEnum):
     AUTOCOMPLETE = "autocomplete"
     PLACE_DETAILS = "place-details"
     DISCOVER = "discover"
+    WEATHER = "weather"
+    WEATHER_SUMMARIES = "weather-summaries"
     WRITES = "writes"
     DELETION_CODE = "deletion-code"
     DELETION = "deletion"
     DEFAULT = "default"
+
+
+# Every other group requires sign-in.
+_OPEN_TO_GUESTS = frozenset({Group.DISCOVER, Group.WEATHER, Group.WEATHER_SUMMARIES})
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +88,10 @@ class RateLimiter:
         def per_hour(name: str, limit: int) -> Ratelimit:
             return Ratelimit(guard.client, SlidingWindow(limit, _HOUR_S), prefix=f"rl:{name}")
 
+        def for_everyone(name: str, limit: int) -> Policy:
+            own = (per_minute(name, limit),)
+            return Policy(signed_in=own, anonymous=own)
+
         def deletion(name: str, limit: int) -> Policy:
             own = (per_hour(name, limit),)
             web = (per_hour(f"{name}-web", settings.rate_limit_deletion_web_per_hour),)
@@ -98,6 +111,10 @@ class RateLimiter:
             Group.DISCOVER: Policy(
                 (per_minute("discover", settings.rate_limit_discover_per_minute),),
                 (per_minute("discover", settings.rate_limit_discover_anonymous_per_minute),),
+            ),
+            Group.WEATHER: for_everyone("weather", settings.rate_limit_weather_per_minute),
+            Group.WEATHER_SUMMARIES: for_everyone(
+                "weather-summaries", settings.rate_limit_weather_summaries_per_minute
             ),
             Group.WRITES: Policy((per_minute("writes", settings.rate_limit_writes_per_minute),)),
             Group.DELETION_CODE: deletion(
@@ -214,6 +231,31 @@ class CreditBudget:
             )
 
 
+class ProviderPace:
+    """Keeps all instances together below the requests per second that a provider allows."""
+
+    def __init__(self, guard: RedisGuard, name: str, per_second: int) -> None:
+        """Count under a name of its own.
+
+        At the border of two seconds, up to twice ``per_second`` requests can come together.
+        """
+        self._guard = guard
+        self._limit = Ratelimit(guard.client, FixedWindow(per_second, 1), prefix=f"rl:{name}")
+
+    async def wait(self) -> bool:
+        """Wait for a free place. False if there is none soon, or if Redis is down."""
+        try:
+            for _ in range(_PACE_TRIES):
+                result = await self._guard.run(lambda: self._limit.limit("all"))
+                if result.allowed:
+                    return True
+                jitter = random.uniform(0, 0.2)  # noqa: S311  # jitter, not security
+                await asyncio.sleep(max(0.0, result.reset - time.time()) + jitter)
+        except RedisUnavailableError:
+            logger.warning("rate_limit.unavailable", group="provider-pace", fail_closed=True)
+        return False
+
+
 def _unavailable() -> ServiceUnavailableError:
     return ServiceUnavailableError(
         "This is paused because usage limits cannot be checked. Try again shortly.",
@@ -272,8 +314,8 @@ def client_ip(request: Request, *, behind_vercel: bool) -> str:
 def rate_limit(group: Group) -> Callable[..., Awaitable[None]]:
     """Create the dependency that limits an endpoint.
 
-    Only discovery is open to anonymous callers. Every other group requires sign-in
-    first, so a missing token is answered with 401 and not with a limit.
+    Only discovery and weather are open to anonymous callers. Every other group requires
+    sign-in first, so a missing token is answered with 401 and not with a limit.
     """
 
     async def check(request: Request, user: User | None) -> None:
@@ -288,4 +330,4 @@ def rate_limit(group: Group) -> Callable[..., Awaitable[None]]:
     async def for_users(request: Request, user: CurrentUser) -> None:
         await check(request, user)
 
-    return for_anyone if group is Group.DISCOVER else for_users
+    return for_anyone if group in _OPEN_TO_GUESTS else for_users

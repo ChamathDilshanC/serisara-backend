@@ -20,12 +20,14 @@ Targets are goals. The measurements below come from one development machine, not
 | Suggestions | Text in lower case, language, position rounded to 1 decimal (11 km) | 7 days | `CACHE_TTL_SUGGESTIONS_S` |
 | Place details | Place ID, language | 30 days | `CACHE_TTL_PLACE_DETAILS_S` |
 | Routes | All points rounded to 4 decimals, mode, best order, what to avoid | 24 h | `CACHE_TTL_ROUTES_S` |
+| Weather | Centre of an area of 0.05 degrees (5.5 km) | Fresh for 3 h, or longer if MET Norway says so; kept for 12 h | `CACHE_TTL_WEATHER_S`, `CACHE_MAX_AGE_WEATHER_S` |
+| Pause after MET Norway refused a request | One for all | 10 min | Fixed |
 | Idempotency record of a new trip | Trip ID | 24 h | Fixed |
 
 - A cached answer costs no credits, and works when the credits of the day are used up.
 - Suggestions are stored with their confidence and filtered when read, so a new threshold applies at once.
 - The departure is not part of a route's key: arrival times are calculated for each request.
-- A lifetime of 0 turns a cache off. Keys are hashed, so locations are not readable in them.
+- A lifetime of 0 turns a cache off, except for the weather, where 3 hours is the least. Keys are hashed, so locations are not readable in them.
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
 - Duplicate trips are prevented by the primary key, so retries are safe during a Redis outage too.
 - Trips are not cached: they are private, cheap to read and must be current. Offline packs are cached by the app through `ETag` and `Cache-Control`.
@@ -41,6 +43,9 @@ Targets are goals. The measurements below come from one development machine, not
 | Autocomplete | 120 per minute | Sign-in required | Refuse with 503, see below |
 | Place details | 60 per minute | Sign-in required | Refuse with 503, see below |
 | Discover | 120 per minute | 60 per minute | Allow |
+| Weather at a point | 60 per minute | 60 per minute | Allow, but there is no weather then |
+| Weather at several points | 30 per minute | 30 per minute | As above |
+| Requests to MET Norway | 10 per second for everyone together | Included | No weather |
 | Writes (trips, reviews) | 60 per minute | Sign-in required | Allow |
 | Geoapify credits | 150 per day, and 2,700 for everyone together | None | Refuse with 503 |
 | Deletion codes | 3 per hour | 3 per hour and email address, 10 per hour and IP address | Refuse with 503 |
@@ -55,7 +60,7 @@ Targets are goals. The measurements below come from one development machine, not
 
 ## Provider calls
 
-**Implemented.** Each attempt is limited to 6 seconds and a call to 9 seconds in total. Timeouts, connection errors and 5xx answers are retried once after 50 to 250 ms. Any 4xx answer, including 429, is final. Every attempt is logged as `provider.call` with operation, outcome and duration.
+**Implemented.** Each attempt is limited to 6 seconds and a call to 9 seconds in total. Timeouts, connection errors and 5xx answers are retried once after 50 to 250 ms. Any 4xx answer, including 429, is final. A request to MET Norway is limited to 3 seconds and not retried, because weather is an extra. Every attempt is logged as `provider.call` with operation, outcome and duration.
 
 ## Cost
 
@@ -152,7 +157,7 @@ Importing the application with production dependencies took a median of 1.7 and 
 | Field | Meaning |
 | --- | --- |
 | `cache_hits`, `cache_misses` | Lookups in all caches above. Redis outages count as misses |
-| `provider_calls`, `provider_ms` | Geoapify requests including retries, and their total time |
+| `provider_calls`, `provider_ms` | Geoapify and MET Norway requests including retries, and their total time |
 | `rate_limited` | 1 if a limit refused the request |
 
 `provider.call` and `rate_limit.rejected` give the details per call.

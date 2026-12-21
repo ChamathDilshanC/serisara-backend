@@ -21,6 +21,7 @@ _ENV = {
     "SUPABASE_SERVICE_ROLE_KEY": "test-service-role",
     "DATABASE_URL": "postgresql://test:test@127.0.0.1:1/test",
     "GEOAPIFY_API_KEY": "test-geoapify-key",
+    "MET_NORWAY_CONTACT": "https://contact.test",
     "UPSTASH_REDIS_REST_URL": "https://redis.test",
     "UPSTASH_REDIS_REST_TOKEN": "test-redis-token",
 }
