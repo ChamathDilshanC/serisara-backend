@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import asyncio
@@ -18,8 +18,8 @@ import pytest
 from pydantic import BaseModel, HttpUrl
 
 from app.core.cache import Cache, cache_key
-from app.core.errors import RateLimitedError
-from app.core.ratelimit import Group, RateLimiter
+from app.core.errors import ProviderQuotaError, RateLimitedError
+from app.core.ratelimit import CreditBudget, Group, RateLimiter
 from app.core.redis import RedisGuard, create_redis
 from app.core.security import User
 
@@ -57,12 +57,31 @@ async def test_concurrent_requests_cannot_exceed_the_limit(guard, settings):
     assert sum(isinstance(result, RateLimitedError) for result in results) == 15
 
 
+async def test_concurrent_calls_cannot_exceed_the_credits(guard, settings):
+    limits = {"geoapify_credits_per_user_per_day": 10, "geoapify_credits_per_day": 10_000_000}
+    budget = CreditBudget(guard, settings.model_copy(update=limits))
+    user = uuid.uuid4()
+    results = await asyncio.gather(
+        *(budget.spend(user, 3) for _ in range(8)), return_exceptions=True
+    )
+    assert results.count(None) == 3
+    assert sum(isinstance(result, RateLimitedError) for result in results) == 5
+
+
+async def test_the_shared_credits_stop_everyone(guard, settings):
+    budget = CreditBudget(guard, settings.model_copy(update={"geoapify_credits_per_day": 1}))
+    with pytest.raises(ProviderQuotaError):
+        await budget.spend(uuid.uuid4(), 2)
+
+
 async def test_counters_of_a_deleted_user_are_removed(guard, settings):
     limiter = RateLimiter(guard, settings)
     gone, other = (User(id=uuid.uuid4(), role="authenticated") for _ in range(2))
     email = f"{gone.id}@example.test"
+    budget = CreditBudget(guard, settings)
     for user in (gone, other):
         await limiter.check(Group.ROUTES, user, "ip")
+        await budget.spend(user.id, 1)
     await limiter.check(Group.DELETION, None, "192.0.2.1", email=email)
 
     async def keys(match: str) -> list[str]:

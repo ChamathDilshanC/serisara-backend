@@ -2,96 +2,94 @@
 Module: places.py
 
 Description:
-    Place search and details through the Google Places API (New). Results are passed
-    on and never stored, because Google's terms forbid it.
+    Place search and details: our own curated places first, then those of Geoapify, whose
+    answers are cached.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
-from typing import Any
+import re
+import unicodedata
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from pydantic.alias_generators import to_camel
+from pydantic import BaseModel, Field
 
-from app.core.errors import NotFoundError, ProviderError
-from app.core.logging import get_logger
-from app.schemas.places import AutocompleteResponse, PlaceDetails, Suggestion
-from app.services.google import GoogleClient, GoogleRejectedError
+from app.core.cache import Cache, cache_key
+from app.core.config import Settings
+from app.core.errors import NotFoundError
+from app.db.pool import Database
+from app.db.queries import places as queries
+from app.schemas.places import AutocompleteResponse, OwnSuggestion, PlaceDetails, Suggestion
+from app.services.geoapify import GeoapifyClient, GeoapifyRejectedError, parse
 from app.services.usage import UsageRecorder
 
-logger = get_logger(__name__)
-
-_BASE_URL = "https://places.googleapis.com/v1"
-_BIAS_RADIUS_M = 50_000.0
-_SUGGESTION_FIELDS = ",".join(
-    f"suggestions.placePrediction.{field}"
-    for field in (
-        "placeId",
-        "structuredFormat.mainText.text",
-        "structuredFormat.secondaryText.text",
-        "types",
-    )
-)
-# displayName and googleMapsUri are billed as Pro. Ratings, opening hours and phone numbers
-# would raise every call to Enterprise. With a session token, Google bills the suggestions at
-# no charge and this call as Enterprise + Atmosphere, whatever the fields.
-_DETAIL_FIELDS = "id,displayName.text,formattedAddress,location,types,googleMapsUri"
+_MAX_SUGGESTIONS = 5
+_SINHALA = re.compile(r"[\u0d80-\u0dff]")
+# Zero width joiners only change how letters are drawn. Keyboards differ in adding them.
+_JOINERS = re.compile(r"[\u200c\u200d]")
 
 
-class _GoogleModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel)
+class _Rank(BaseModel):
+    confidence: float | None = None
 
 
-class _Text(_GoogleModel):
-    text: str = ""
-
-
-class _Format(_GoogleModel):
-    main_text: _Text
-    secondary_text: _Text = Field(default_factory=_Text)
-
-
-class _Prediction(_GoogleModel):
+class _Result(BaseModel):
     place_id: str
-    structured_format: _Format
-    types: list[str] = Field(default_factory=list)
+    # Missing for addresses and for some streets.
+    name: str | None = None
+    address_line1: str | None = None
+    address_line2: str | None = None
+    formatted: str
+    lat: float
+    lon: float
+    result_type: str | None = None
+    rank: _Rank = Field(default_factory=_Rank)
 
 
-class _Suggestion(_GoogleModel):
-    # Absent for query predictions, which are not requested.
-    place_prediction: _Prediction | None = None
+class _Results(BaseModel):
+    results: list[_Result]
 
 
-class _Suggestions(_GoogleModel):
-    suggestions: list[_Suggestion] = Field(default_factory=list)
+class _Properties(BaseModel):
+    place_id: str
+    name: str | None = None
+    address_line1: str | None = None
+    formatted: str
+    lat: float
+    lon: float
+    categories: list[str] = Field(default_factory=list)
 
 
-class _Location(_GoogleModel):
-    latitude: float
-    longitude: float
+class _Feature(BaseModel):
+    properties: _Properties
 
 
-class _Position(_GoogleModel):
-    location: _Location
+class _Features(BaseModel):
+    features: list[_Feature]
 
 
-class _Place(_GoogleModel):
-    id: str
-    display_name: _Text
-    formatted_address: str | None = None
-    location: _Location
-    types: list[str] = Field(default_factory=list)
-    google_maps_uri: str | None = None
+class _RatedSuggestion(Suggestion):
+    confidence: float
+
+
+class _CachedSuggestions(BaseModel):
+    """All suggestions with their confidence, so that a new threshold also fits old entries."""
+
+    items: list[_RatedSuggestion]
 
 
 class PlacesService:
     """Looks up places in Sri Lanka."""
 
-    def __init__(self, client: GoogleClient) -> None:
-        """Use a configured Google client."""
+    def __init__(
+        self, client: GeoapifyClient, db: Database, cache: Cache, settings: Settings
+    ) -> None:
+        """Use the provider's client and the shared database and cache."""
         self._client = client
+        self._db = db
+        self._cache = cache
+        self._settings = settings
 
     async def autocomplete(
         self,
@@ -99,125 +97,120 @@ class PlacesService:
         usage: UsageRecorder,
         *,
         near: tuple[float, float] | None,
-        session_token: str | None,
         language: str,
     ) -> AutocompleteResponse:
-        """Return suggestions for a typed query.
+        """Return our own places and the provider's suggestions for a typed query.
 
         Args:
-            query: What the user typed.
-            usage: Receives the billable call.
+            query: What the user typed, in any of the three languages.
+            usage: Identifies the user who pays, and receives the billable call.
             near: Latitude and longitude to prefer results around.
-            session_token: Groups the calls of one search for billing.
-            language: Language of the suggestions.
+            language: Language of the answer.
 
         Raises:
+            RateLimitedError: If the user's credits of the day are used up.
             ProviderError: If the provider fails.
             ProviderQuotaError: If its quota is used up.
         """
-        # Two decimals, about 1 km: precise enough to prefer nearby results, and Google never
-        # learns the exact position.
-        area = (round(near[0], 2), round(near[1], 2)) if near else None
-        body: dict[str, Any] = {
-            "input": " ".join(query.split()),
-            "includedRegionCodes": ["lk"],
-            "languageCode": language,
-        }
-        if area:
-            center = {"latitude": area[0], "longitude": area[1]}
-            body["locationBias"] = {"circle": {"center": center, "radius": _BIAS_RADIUS_M}}
-        if session_token:
-            body["sessionToken"] = session_token
-        payload = await self._client.request(
-            "places_autocomplete",
-            "POST",
-            f"{_BASE_URL}/places:autocomplete",
-            field_mask=_SUGGESTION_FIELDS,
-            json=body,
+        # The same letters can be stored in several ways; NFC is the common one.
+        text = unicodedata.normalize("NFC", " ".join(query.split()))
+        own = await self._own_places(text, near, language)
+        found = await self._suggestions(text, near, language, usage)
+        minimum = (
+            self._settings.suggestion_min_confidence_sinhala
+            if _SINHALA.search(text)
+            else self._settings.suggestion_min_confidence
         )
-        usage.record("places.autocomplete")
-        parsed = _parse("places_autocomplete", payload, _Suggestions)
         return AutocompleteResponse(
+            own_places=own,
             suggestions=[
-                Suggestion(
-                    google_place_id=item.place_id,
-                    main_text=item.structured_format.main_text.text,
-                    secondary_text=item.structured_format.secondary_text.text,
-                    types=item.types,
-                )
-                for entry in parsed.suggestions
-                if (item := entry.place_prediction)
-            ]
+                Suggestion(**item.model_dump(exclude={"confidence"}))
+                for item in found
+                if item.confidence >= minimum
+            ],
         )
 
     async def details(
-        self,
-        google_place_id: str,
-        usage: UsageRecorder,
-        *,
-        session_token: str | None,
-        language: str,
+        self, provider_place_id: str, usage: UsageRecorder, *, language: str
     ) -> PlaceDetails:
         """Return a place's name, address and position.
 
         Raises:
-            NotFoundError: If Google does not know the ID.
+            NotFoundError: If the provider does not know the ID.
+            RateLimitedError: If the user's credits of the day are used up.
             ProviderError: If the provider fails.
             ProviderQuotaError: If its quota is used up.
         """
-        params = {"languageCode": language, "regionCode": "lk"}
-        if session_token:
-            params["sessionToken"] = session_token
-        payload = await self._fetch(google_place_id, _DETAIL_FIELDS, params)
-        tier = "enterprise_atmosphere" if session_token else "pro"
-        usage.record(f"places.details.{tier}")
-        place = _parse("place_details", payload, _Place)
-        return PlaceDetails(
-            google_place_id=place.id,
-            name=place.display_name.text,
-            address=place.formatted_address,
-            lat=place.location.latitude,
-            lng=place.location.longitude,
-            types=place.types,
-            maps_url=place.google_maps_uri,
-        )
-
-    async def position(self, google_place_id: str, usage: UsageRecorder) -> tuple[float, float]:
-        """Return only the latitude and longitude of a place, which costs less than details.
-
-        Google allows keeping them for at most 30 days.
-
-        Raises:
-            NotFoundError: If Google does not know the ID.
-            ProviderError: If the provider fails.
-            ProviderQuotaError: If its quota is used up.
-        """
-        payload = await self._fetch(google_place_id, "location", {})
-        usage.record("places.details.essentials")
-        location = _parse("place_details", payload, _Position).location
-        return location.latitude, location.longitude
-
-    async def _fetch(self, google_place_id: str, fields: str, params: dict[str, str]) -> object:
+        key = cache_key("place-details", place=provider_place_id, language=language)
+        if cached := await self._cache.get(key, PlaceDetails):
+            return cached
+        params = {"id": provider_place_id, "lang": language}
         try:
-            return await self._client.request(
-                "place_details",
-                "GET",
-                f"{_BASE_URL}/places/{google_place_id}",
-                field_mask=fields,
-                params=params,
-            )
-        except GoogleRejectedError as error:
-            # A malformed or outdated ID gives 400 or 404. An invalid key is also a 400.
-            if error.http_status in (400, 404) and error.reason != "API_KEY_INVALID":
-                raise NotFoundError("This place does not exist.", code="place_not_found") from error
+            payload = await self._client.get("place_details", "/v2/place-details", params, usage)
+        except GeoapifyRejectedError as error:
+            if error.http_status in (400, 404):
+                raise _unknown_place() from error
             raise
+        features = parse("place_details", payload, _Features).features
+        if not features:
+            raise _unknown_place()
+        place = features[0].properties
+        details = PlaceDetails(
+            provider_place_id=place.place_id,
+            name=place.name or place.address_line1 or place.formatted,
+            address=place.formatted,
+            lat=place.lat,
+            lng=place.lon,
+            types=place.categories,
+        )
+        await self._cache.set(key, details, self._settings.cache_ttl_place_details_s)
+        return details
+
+    async def _own_places(
+        self, text: str, near: tuple[float, float] | None, language: str
+    ) -> list[OwnSuggestion]:
+        term = _JOINERS.sub("", text).lower()
+        async with self._db.transaction(readonly=True) as connection:
+            rows = await queries.search_places(connection, term, near, language, _MAX_SUGGESTIONS)
+        return [OwnSuggestion(**row) for row in rows]
+
+    async def _suggestions(
+        self, text: str, near: tuple[float, float] | None, language: str, usage: UsageRecorder
+    ) -> list[_RatedSuggestion]:
+        # One decimal, about 11 km: precise enough to prefer nearby results, coarse enough to
+        # share cache entries, and the provider never learns where the user is.
+        area = (round(near[0], 1), round(near[1], 1)) if near else None
+        key = cache_key("suggestions", text=text.lower(), area=area, language=language)
+        if cached := await self._cache.get(key, _CachedSuggestions):
+            return cached.items
+        params = {
+            "text": text,
+            "lang": language,
+            "filter": "countrycode:lk",
+            "limit": str(_MAX_SUGGESTIONS),
+            "format": "json",
+        }
+        if area:
+            # Longitude first here, unlike in the routing API.
+            params["bias"] = f"proximity:{area[1]},{area[0]}"
+        payload = await self._client.get("autocomplete", "/v1/geocode/autocomplete", params, usage)
+        items = [
+            _RatedSuggestion(
+                provider_place_id=item.place_id,
+                main_text=item.name or item.address_line1 or item.formatted,
+                secondary_text=item.address_line2 or "",
+                lat=item.lat,
+                lng=item.lon,
+                types=[item.result_type] if item.result_type else [],
+                confidence=item.rank.confidence or 0,
+            )
+            for item in parse("autocomplete", payload, _Results).results
+        ]
+        await self._cache.set(
+            key, _CachedSuggestions(items=items), self._settings.cache_ttl_suggestions_s
+        )
+        return items
 
 
-def _parse[M: BaseModel](operation: str, payload: object, model: type[M]) -> M:
-    """Validate an answer. Only the names of wrong fields are logged."""
-    try:
-        return model.model_validate(payload)
-    except ValidationError as error:
-        fields = [".".join(map(str, item["loc"])) for item in error.errors()[:5]]
-        logger.error("provider.unexpected_response", operation=operation, fields=fields)
-        raise ProviderError("The map provider sent an unexpected answer.") from error
+def _unknown_place() -> NotFoundError:
+    return NotFoundError("This place does not exist.", code="place_not_found")

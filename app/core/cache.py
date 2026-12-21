@@ -2,15 +2,13 @@
 Module: cache.py
 
 Description:
-    Shared cache in Redis for Serisara's own data. A cache problem never fails a
-    request: reads become misses and writes are dropped.
-
-    Content from Google must never be stored here, because its terms forbid it. See
-    docs/ADR/0002-google-maps-terms-compliance.md.
+    Shared cache in Redis for Serisara's own data and for answers of Geoapify, whose terms
+    allow it. A cache problem never fails a request: reads become misses and writes are
+    dropped.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import hashlib

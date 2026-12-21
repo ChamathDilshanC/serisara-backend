@@ -7,7 +7,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from collections.abc import AsyncIterator
@@ -21,15 +21,15 @@ from upstash_redis.asyncio import Redis
 
 from app.core.cache import Cache
 from app.core.config import Settings
-from app.core.ratelimit import RateLimiter
+from app.core.ratelimit import CreditBudget, RateLimiter
 from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
 from app.services.account import AccountService
 from app.services.discover import DiscoverService
-from app.services.google import GoogleClient
+from app.services.geoapify import GeoapifyClient
 from app.services.offline import OfflineService
 from app.services.places import PlacesService
-from app.services.routing.google_routes import GoogleRoutesProvider
+from app.services.routing.geoapify_routes import GeoapifyRoutesProvider
 from app.services.routing.service import RoutingService
 from app.services.storage import StorageService
 from app.services.supabase_auth import SupabaseAuth
@@ -62,7 +62,7 @@ def build_resources(
     cache = Cache(guard)
     rate_limiter = RateLimiter(guard, settings)
     storage = StorageService(http, settings)
-    google = GoogleClient(http, settings.google_maps_server_key)
+    geoapify = GeoapifyClient(http, settings.geoapify_api_key, CreditBudget(guard, settings))
     return Resources(
         settings=settings,
         http=http,
@@ -70,9 +70,8 @@ def build_resources(
         db=db,
         cache=cache,
         rate_limiter=rate_limiter,
-        # ROUTING_PROVIDER accepts only "google" until another adapter exists.
-        routing=RoutingService(GoogleRoutesProvider(google), settings),
-        places=PlacesService(google),
+        routing=RoutingService(GeoapifyRoutesProvider(geoapify), cache, settings),
+        places=PlacesService(geoapify, db, cache, settings),
         discover=DiscoverService(db, cache, settings),
         trips=TripService(db, cache),
         offline=OfflineService(db, storage),

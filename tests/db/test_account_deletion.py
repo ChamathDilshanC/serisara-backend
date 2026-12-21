@@ -8,9 +8,10 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
+import itertools
 import json
 import re
 import uuid
@@ -19,13 +20,14 @@ import httpx
 import pytest
 import respx
 
-from tests.google import COLOMBO, ROUTES_URL, answer, google_route
+from tests.geoapify import COLOMBO, ROUTING_URL, answer, geoapify_route
 from tests.tokens import SignedIn
 
 AUTH = "https://project.supabase.test/auth/v1"
 FILES = "https://project.supabase.test/storage/v1/object/user-uploads"
 CODE = "246810"
 WEB_IP = "127.0.0.1"
+_NUMBERS = itertools.count()
 
 
 class FakeSupabase:
@@ -104,7 +106,7 @@ def _auth_error(status, code):
 @pytest.fixture
 def supabase(sandbox):
     with respx.mock(assert_all_called=False) as mock:
-        mock.post(ROUTES_URL).mock(return_value=answer(google_route()))
+        mock.get(ROUTING_URL).mock(return_value=answer(geoapify_route()))
         yield FakeSupabase(sandbox, mock)
 
 
@@ -118,7 +120,8 @@ async def _fill(api, sandbox, person, place):
     body = {"title": "Trip", "stops": [{"label": "Home", **COLOMBO}]}
     headers = person.headers | {"Idempotency-Key": f"key-{person.user_id}"}
     assert (await api.post("/v1/trips", json=body, headers=headers)).status_code == 201
-    route = {"origin": COLOMBO, "destination": {"lat": 7.29, "lng": 80.63}}
+    # Another destination each time: a cached route costs nothing and leaves no usage row.
+    route = {"origin": COLOMBO, "destination": {"lat": 7 + next(_NUMBERS) / 1000, "lng": 80.63}}
     routed = await api.post("/v1/routes/compute", json=route, headers=person.headers)
     assert routed.status_code == 200
     review = await api.post(

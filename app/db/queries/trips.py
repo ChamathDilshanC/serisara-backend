@@ -7,11 +7,11 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
@@ -180,26 +180,6 @@ async def insert_stops(
         [stop.dwell_minutes for stop in stops],
         [stop.coords_source for stop in stops],
         [stop.coords_fetched_at for stop in stops],
-    )
-
-
-async def restore_google_positions(
-    connection: Connection, trip_id: uuid.UUID, positions: Mapping[str, tuple[float, float]]
-) -> None:
-    """Store newly fetched positions, by Google place ID, for stops that have none."""
-    await connection.execute(
-        """
-        update public.trip_stops s
-        set location = extensions.st_point(n.lng, n.lat)::extensions.geography,
-          coords_fetched_at = now()
-        from unnest($2::text[], $3::float8[], $4::float8[]) as n (google_place_id, lat, lng)
-        where s.trip_id = $1 and s.coords_source = 'google' and s.location is null
-          and s.google_place_id = n.google_place_id
-        """,
-        trip_id,
-        list(positions),
-        [lat for lat, _ in positions.values()],
-        [lng for _, lng in positions.values()],
     )
 
 

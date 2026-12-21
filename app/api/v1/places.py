@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -22,22 +22,13 @@ from app.core.security import CurrentUser
 from app.schemas.common import Language, Latitude, Longitude, Text
 from app.schemas.places import (
     AutocompleteResponse,
-    GooglePlaceId,
     PlaceDetails,
+    ProviderPlaceId,
     Review,
     ReviewInput,
 )
 
 router = APIRouter(prefix="/places", tags=["places"], responses=problems(401, 422, 429, 503))
-
-SessionToken = Annotated[
-    str | None,
-    Query(
-        pattern=r"^[A-Za-z0-9_-]{1,36}$",
-        description="A new UUID per search. Send it with every keystroke and the final details "
-        "call, then discard it. Google bills the search as one session.",
-    ),
-]
 
 
 @router.get(
@@ -52,20 +43,20 @@ async def autocomplete(
     q: Annotated[Text, Query(min_length=2, max_length=100)],
     lat: Annotated[Latitude | None, Query()] = None,
     lng: Annotated[Longitude | None, Query()] = None,
-    session_token: SessionToken = None,
     language: Language = "en",
 ) -> AutocompleteResponse:
-    """Complete a typed query with places in Sri Lanka, preferring those near a position."""
+    """Complete a typed query with places in Sri Lanka, preferring those near a position.
+
+    Our own places are found by their English, Sinhala and Tamil names. Show them first.
+    """
     if (lat is None) != (lng is None):
         raise UnprocessableError("Send lat and lng together.")
     near = (lat, lng) if lat is not None and lng is not None else None
-    return await resources.places.autocomplete(
-        q, usage, near=near, session_token=session_token, language=language
-    )
+    return await resources.places.autocomplete(q, usage, near=near, language=language)
 
 
 @router.get(
-    "/{google_place_id}",
+    "/{provider_place_id}",
     summary="Read place details",
     dependencies=[Depends(rate_limit(Group.PLACE_DETAILS)), Depends(no_store)],
     responses=problems(404, 502),
@@ -73,14 +64,11 @@ async def autocomplete(
 async def place_details(
     resources: ResourcesDep,
     usage: UsageDep,
-    google_place_id: Annotated[GooglePlaceId, Path()],
-    session_token: SessionToken = None,
+    provider_place_id: Annotated[ProviderPlaceId, Path()],
     language: Language = "en",
 ) -> PlaceDetails:
     """Return the name, address and position of a suggestion."""
-    return await resources.places.details(
-        google_place_id, usage, session_token=session_token, language=language
-    )
+    return await resources.places.details(provider_place_id, usage, language=language)
 
 
 @router.post(

@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import uuid
@@ -40,6 +40,60 @@ async def fetch_nearby(
         category,
         sort,
         hidden_gems_only,
+    )
+
+
+async def search_places(
+    connection: Connection,
+    term: str,
+    near: tuple[float, float] | None,
+    language: str,
+    limit: int,
+) -> list[asyncpg.Record]:
+    """Return places with a word in any of their names or aliases that starts with a text.
+
+    Names that begin with the text come first, then the nearest ones. Curated places are few,
+    so reading all published ones is cheap and needs no index per language.
+
+    Args:
+        connection: An open transaction.
+        term: Text in lower case, in NFC form and without zero width joiners.
+        near: Latitude and longitude to prefer places around.
+        language: Language of the returned names. English fills gaps.
+        limit: Largest number of places.
+    """
+    lat, lng = near or (None, None)
+    return await connection.fetch(
+        """
+        select p.id,
+          coalesce(case $4::text when 'si' then p.name_si when 'ta' then p.name_ta end, p.name)
+            as name,
+          c.slug as category, p.district,
+          extensions.st_y(p.location::extensions.geometry) as lat,
+          extensions.st_x(p.location::extensions.geometry) as lng
+        from public.places p
+        join public.categories c on c.id = p.category_id
+        cross join lateral (
+          -- 1 if a name begins with the text, more if a later word does, null without a match.
+          select min(nullif(position(' ' || $1::text in ' ' || written.name), 0)) as start
+          from (
+            select lower(translate(normalize(n, NFC), chr(8204) || chr(8205), '')) as name
+            from unnest(array[p.name, p.name_si, p.name_ta] || p.aliases) as n
+          ) written
+        ) found
+        where p.status = 'published' and found.start is not null
+        order by found.start > 1,
+          extensions.st_distance(
+            p.location, extensions.st_point($3::float8, $2::float8)::extensions.geography
+          ) nulls last,
+          p.name, p.id
+        limit $5
+        """,
+        term,
+        lat,
+        lng,
+        language,
+        limit,
     )
 
 

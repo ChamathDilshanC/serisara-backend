@@ -32,19 +32,19 @@ Controls in the code are **Implemented** unless marked otherwise. Everything abo
 
 | Secret | Where it lives |
 | --- | --- |
-| Google server key, restricted to the Routes and Places APIs | Vercel environment variables |
+| Geoapify key | Vercel environment variables |
 | Supabase service role key, database URL | Vercel environment variables |
 | Upstash REST token | Vercel environment variables |
 
-Rotate the Google key every 6 months. `.env.example` holds placeholders only, and settings hide secrets when printed. CI scans the full Git history for committed secrets (**Implemented**).
+Rotate the Geoapify key every 6 months. Geoapify takes it in the address of a request, so neither addresses nor messages of HTTP errors are logged; a test checks this (**Implemented**). `.env.example` holds placeholders only, and settings hide secrets when printed. CI scans the full Git history for committed secrets (**Implemented**).
 
 ## Input and transport
 
 **Implemented:** bodies above 100 KB are rejected before parsing, including chunked ones. CORS is closed unless `CORS_ALLOW_ORIGINS` lists an origin. Validation errors never echo the rejected value. Unexpected errors return a generic message and a request ID, never a stack trace.
 
-Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unknown fields are refused. The server never fetches a URL supplied by a user. Error details from Google are not passed on, because they can describe the key or its restrictions.
+Coordinates are limited to Sri Lanka plus a margin, routes to 10 stops, and unknown fields are refused. The server never fetches a URL supplied by a user. Error details from Geoapify are neither logged nor passed on, because they can repeat values of the request.
 
-Free text is capped in length and refused if it contains NUL characters. Google place IDs are restricted to letters, digits, `_` and `-`, so they cannot alter the URL of the provider call.
+Free text is capped in length and refused if it contains NUL characters. Place IDs are restricted to letters, digits, `_` and `-`, so they cannot alter the URL of the provider call.
 
 ## Rate limiting and client addresses
 
@@ -56,7 +56,9 @@ Limiter keys in Redis contain the user ID, the IP address or a hash of an email 
 
 **Implemented:** logs are JSON lines with a request ID. The access log holds the method, route template, status and duration. It never holds the URL, query string, identifiers or body. A filter redacts fields with sensitive names as a safety net. Client-supplied request IDs are validated before they reach the logs.
 
-Autocomplete sends Google the user's position rounded to about 1 km, not the exact one.
+Autocomplete sends Geoapify the user's position rounded to about 11 km. A route needs its points, so they are sent rounded to about 11 m. No user ID or address is sent.
+
+Routes, suggestions and place details are cached in Redis, routes for 24 hours. The keys are hashed and hold no user ID. A cached route does contain the line between its points, but nothing says who asked for it. It is therefore not removed with an account and expires by itself.
 
 The `GET` endpoints for search and discovery carry coordinates in the query string. This service does not log it, but the hosting platform's request logs may. Vercel keeps them for one hour on Hobby and one day on Pro ([limits](https://vercel.com/docs/logs/runtime#limits), read on 2026-12-17). The privacy policy says so.
 
@@ -68,7 +70,7 @@ Unexpected errors go to Sentry only if `SENTRY_DSN` is set. A report contains th
 
 ## Google data
 
-**Implemented.** Google's terms, read on 2026-12-17, allow storing place IDs without a limit and positions for up to 30 days, and nothing else. The service therefore stores no routes, names, addresses or suggestions, and deletes positions from Google after 29 days. The rules and sources are in [ADR 0002](ADR/0002-google-maps-terms-compliance.md). A test calls every Google-backed endpoint and then searches all tables and Redis for the answers.
+**Implemented.** This service no longer calls Google ([ADR 0004](ADR/0004-geoapify-for-places-and-routes.md)). Stops saved earlier can still have a position from Google; it is deleted after 29 days ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
 
-- The platform's request logs are outside this rule's control. `GET /v1/discover/along-route` carries a route line in its URL, which Vercel may log. The first app version does not call it. **Open Question:** move the line to a request body before it is used.
-- **Implemented as drafts:** the [terms of use and the privacy policy](../legal/README.md), served at `/legal/terms` and `/legal/privacy`. As Google requires, they refer to the [Google Maps End User Additional Terms](https://maps.google.com/help/terms_maps/) and the [Google Privacy Policy](https://policies.google.com/privacy). The owner must review them before launch.
+- `GET /v1/discover/along-route` carries a route line in its URL, which Vercel may log. The first app version does not call it. **Open Question:** move the line to a request body before it is used.
+- **Implemented as drafts:** the [terms of use and the privacy policy](../legal/README.md), served at `/legal/terms` and `/legal/privacy`. They still describe Google as the source of places and routes and must be updated for Geoapify. The owner must review them before launch.

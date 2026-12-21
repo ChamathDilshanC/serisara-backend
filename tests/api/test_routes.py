@@ -2,11 +2,11 @@
 Module: test_routes.py
 
 Description:
-    Route endpoints against a mocked Google Routes API.
+    The route endpoint against a mocked Geoapify Routing API.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from datetime import UTC, datetime, timedelta
@@ -15,22 +15,25 @@ import httpx
 import pytest
 import respx
 
-from app.services import google, usage
+from app.services import geoapify, usage
 from app.services.routing import service
-from tests.google import (
+from tests.geoapify import (
     COLOMBO,
     ELLA,
     GALLE,
     KANDY,
-    MATRIX_URL,
-    ROUTES_URL,
+    LINE,
+    ROUTING_URL,
     answer,
-    google_route,
+    geoapify_route,
+    refused,
     sent,
+    travel_order,
 )
 
 NOW = datetime(2026, 12, 17, 2, 31, tzinfo=UTC)
 TRIP = {"origin": COLOMBO, "destination": KANDY}
+SKU = "geoapify.routing"
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +42,7 @@ def clock(monkeypatch):
         now = NOW
 
     monkeypatch.setattr(service, "utc_now", lambda: Clock.now)
-    monkeypatch.setattr(google.random, "uniform", lambda *_: 0)
+    monkeypatch.setattr(geoapify.random, "uniform", lambda *_: 0)
     return Clock
 
 
@@ -57,13 +60,7 @@ def billed(monkeypatch):
 @pytest.fixture
 def routes_api():
     with respx.mock(assert_all_called=False) as mock:
-        yield mock.post(ROUTES_URL)
-
-
-@pytest.fixture
-def matrix_api():
-    with respx.mock(assert_all_called=False) as mock:
-        yield mock.post(MATRIX_URL)
+        yield mock.get(ROUTING_URL)
 
 
 @pytest.fixture
@@ -74,180 +71,169 @@ def compute(client, auth):
     return call
 
 
-@pytest.fixture
-def matrix(client, auth):
-    async def call(origins, destinations, **changes):
-        body = {"origins": origins, "destinations": destinations, **changes}
-        return await client.post("/v1/routes/matrix", json=body, headers=auth.headers)
-
-    return call
-
-
-async def test_response_is_ranked_and_complete(compute, routes_api):
-    advisory = {
-        "speedReadingIntervals": [
-            # Google omits a start index of 0.
-            {"endPolylinePointIndex": 1, "speed": "TRAFFIC_JAM"},
-            {"startPolylinePointIndex": 1, "endPolylinePointIndex": 2, "speed": "NORMAL"},
-            {"startPolylinePointIndex": 2, "endPolylinePointIndex": 3},
-        ]
-    }
-    routes_api.return_value = answer(
-        google_route(110_000, 12_000, 9_000),
-        google_route(120_000, 10_000, 8_200, travelAdvisory=advisory),
-    )
+async def test_response_is_complete(compute, routes_api):
+    routes_api.return_value = answer(geoapify_route(120_000.4, 9999.7))
     response = await compute()
     assert response.status_code == 200
-    body = response.json()
-    assert [(r["id"], r["label"]) for r in body["routes"]] == [
-        ("r0", "fastest"),
-        ("r1", "shortcut"),
-    ]
-    fastest = body["routes"][0]
-    assert fastest["traffic_delay_s"] == 1800
-    assert fastest["traffic_segments"] == [
-        {"start": 0, "end": 1, "speed": "TRAFFIC_JAM"},
-        {"start": 1, "end": 2, "speed": "NORMAL"},
-    ]
-    assert fastest["legs"] == [
-        {
-            "distance_m": 120_000,
-            "duration_s": 10_000,
-            "static_duration_s": 8_200,
-            "eta": "2026-12-17T10:47:40+05:30",
-            "steps": None,
-        }
-    ]
-    assert fastest["stop_order"] == []
-    assert body["provider"] == "google"
-    assert body["traffic_included"] is True
-    assert body["cached"] is False
+    assert response.json() == {
+        "routes": [
+            {
+                "distance_m": 120_000,
+                "duration_s": 10_000,
+                "polyline": LINE,
+                "legs": [
+                    {
+                        "distance_m": 120_000,
+                        "duration_s": 10_000,
+                        "eta": "2026-12-17T10:47:40+05:30",
+                        "steps": None,
+                    }
+                ],
+                "stop_order": [],
+            }
+        ],
+        "provider": "geoapify",
+        "departure_time": "2026-12-17T02:31:00Z",
+        "cached": False,
+        "computed_at": "2026-12-17T02:31:00Z",
+    }
 
 
-async def test_default_request_to_google(compute, routes_api, billed):
-    routes_api.return_value = answer(google_route())
+async def test_default_request_to_geoapify(compute, routes_api, billed):
+    routes_api.return_value = answer(geoapify_route())
     await compute()
     assert sent(routes_api) == {
-        "origin": {"location": {"latLng": {"latitude": 6.9271, "longitude": 79.8612}}},
-        "destination": {"location": {"latLng": {"latitude": 7.2906, "longitude": 80.6337}}},
-        "travelMode": "DRIVE",
-        "languageCode": "en",
-        "regionCode": "lk",
-        "units": "METRIC",
-        "routingPreference": "TRAFFIC_AWARE",
-        "computeAlternativeRoutes": True,
-        "extraComputations": ["TRAFFIC_ON_POLYLINE"],
-        "routeModifiers": {"avoidTolls": False, "avoidHighways": False, "avoidFerries": False},
+        "waypoints": "6.9271,79.8612|7.2906,80.6337",
+        "mode": "drive",
+        "traffic": "approximated",
+        "details": "polyline5",
+        "units": "metric",
+        "format": "json",
+        "apiKey": "test-geoapify-key",
     }
-    headers = routes_api.calls.last.request.headers
-    assert headers["X-Goog-Api-Key"] == "test-google-key"
-    mask = headers["X-Goog-FieldMask"].split(",")
-    assert "routes.travelAdvisory.speedReadingIntervals" in mask
-    assert not any("*" in field or "steps" in field for field in mask)
-    assert billed == [("routes.compute_routes.pro", 1)]
+    assert billed == [(SKU, 1)]
 
 
-async def test_long_trip_uses_the_accurate_traffic_mode(compute, routes_api):
-    routes_api.return_value = answer(google_route())
-    await compute(destination=ELLA)
-    assert sent(routes_api)["routingPreference"] == "TRAFFIC_AWARE_OPTIMAL"
+async def test_best_order_is_read_from_original_index(compute, routes_api, billed):
+    """The indexes count the origin as 0 and are listed in travel order, not in request order."""
+    stops = [GALLE | {"dwell_minutes": 5}, KANDY, ELLA]
+    order = travel_order(0, 2, 3, 1, 4)
+    routes_api.return_value = answer(geoapify_route(legs=4, waypoints=order))
+    response = await compute(stops=stops, optimize_order=True)
+    assert sent(routes_api)["optimize_stops"] == "true"
+    route = response.json()["routes"][0]
+    assert route["stop_order"] == [1, 2, 0]
+    # The stay in Galle, now the last stop, delays only the final leg.
+    times = [leg["eta"][11:19] for leg in route["legs"]]
+    assert times == ["08:01:25", "08:01:50", "08:02:15", "08:07:40"]
+    # Four legs, and a matrix of three by three stops.
+    assert billed == [(SKU, 13)]
 
 
-async def test_optimised_order(compute, routes_api):
-    routes_api.return_value = answer(
-        google_route(legs=3, optimizedIntermediateWaypointIndex=[1, 0])
-    )
-    response = await compute(destination=ELLA, stops=[KANDY, GALLE], optimize_order=True)
-    body = sent(routes_api)
-    assert body["optimizeWaypointOrder"] is True
-    # Google rejects the optimal mode together with order optimisation.
-    assert body["routingPreference"] == "TRAFFIC_AWARE"
-    assert "computeAlternativeRoutes" not in body
-    mask = routes_api.calls.last.request.headers["X-Goog-FieldMask"]
-    assert "routes.optimizedIntermediateWaypointIndex" in mask
-    assert response.json()["routes"][0]["stop_order"] == [1, 0]
+@pytest.mark.parametrize(
+    "waypoints",
+    [
+        travel_order(0, 2, 1),  # one missing
+        travel_order(0, 1, 1, 3),  # one repeated
+        travel_order(1, 0, 2, 3),  # the origin moved
+        travel_order(0, 1, 3, 2),  # the destination moved
+        travel_order(),
+        None,
+    ],
+)
+async def test_an_unusable_order_is_502(compute, routes_api, waypoints):
+    extra = {} if waypoints is None else {"waypoints": waypoints}
+    routes_api.return_value = answer(geoapify_route(legs=3, **extra))
+    response = await compute(stops=[GALLE, ELLA], optimize_order=True)
+    assert response.status_code == 502
 
 
-async def test_order_of_one_stop_is_not_optimised(compute, routes_api):
-    routes_api.return_value = answer(google_route(legs=2))
+async def test_order_of_one_stop_is_not_optimised(compute, routes_api, billed):
+    routes_api.return_value = answer(geoapify_route(legs=2))
     response = await compute(stops=[GALLE], optimize_order=True)
-    assert "optimizeWaypointOrder" not in sent(routes_api)
+    assert "optimize_stops" not in sent(routes_api)
     assert response.json()["routes"][0]["stop_order"] == [0]
+    assert billed == [(SKU, 2)]
 
 
-async def test_traffic_is_skipped_for_a_distant_departure(compute, routes_api, billed):
-    routes_api.return_value = answer(google_route())
-    departure = NOW + timedelta(hours=3, minutes=1)
-    response = await compute(departure_time=departure.isoformat())
-    body = sent(routes_api)
-    assert body["routingPreference"] == "TRAFFIC_UNAWARE"
-    assert "departureTime" not in body
-    assert "extraComputations" not in body
-    assert "travelAdvisory" not in routes_api.calls.last.request.headers["X-Goog-FieldMask"]
-    assert response.json()["traffic_included"] is False
-    assert billed == [("routes.compute_routes.essentials", 1)]
-
-
-async def test_near_departure_is_sent_in_utc(compute, routes_api):
-    routes_api.return_value = answer(google_route())
-    await compute(departure_time="2026-12-17T09:00:00+05:30")
-    assert sent(routes_api)["departureTime"] == "2026-12-17T03:30:00Z"
-
-
-@pytest.mark.parametrize("mode", ["WALK", "BICYCLE"])
-async def test_unmotorised_modes_omit_road_options(compute, routes_api, mode):
-    routes_api.return_value = answer(google_route())
-    await compute(travel_mode=mode)
-    assert not {"routingPreference", "routeModifiers", "extraComputations"} & set(sent(routes_api))
-
-
-async def test_two_wheeler_is_billed_as_enterprise(compute, routes_api, billed):
-    routes_api.return_value = answer(google_route())
-    await compute(travel_mode="TWO_WHEELER", avoid={"tolls": True})
-    assert sent(routes_api)["routeModifiers"]["avoidTolls"] is True
-    assert billed == [("routes.compute_routes.enterprise", 1)]
+@pytest.mark.parametrize(
+    ("mode", "sent_mode", "avoid", "credits"),
+    [
+        ("DRIVE", "drive", "tolls|highways|ferries", 4),
+        ("TWO_WHEELER", "motorcycle", "ferries", 2),
+        ("BICYCLE", "bicycle", None, 1),
+        ("WALK", "walk", None, 1),
+    ],
+)
+async def test_modes_and_what_they_can_avoid(
+    compute, routes_api, billed, mode, sent_mode, avoid, credits
+):
+    routes_api.return_value = answer(geoapify_route())
+    await compute(travel_mode=mode, avoid={"tolls": True, "highways": True, "ferries": True})
+    query = sent(routes_api)
+    assert (query["mode"], query.get("avoid")) == (sent_mode, avoid)
+    assert query["traffic"] == "approximated"
+    assert billed == [(SKU, credits)]
 
 
 async def test_steps_on_request(compute, routes_api):
-    route = google_route()
-    route["legs"][0]["steps"] = [
-        {
-            "distanceMeters": 50,
-            "staticDuration": "5s",
-            "navigationInstruction": {"maneuver": "TURN_LEFT", "instructions": "Turn left"},
-        },
-        {"distanceMeters": 1},
-    ]
+    route = geoapify_route()
+    route["legs"][0]["steps"].append({"distance": 0, "time": 0})
     routes_api.return_value = answer(route)
-    response = await compute(include_steps=True, language="si")
-    assert sent(routes_api)["languageCode"] == "si"
-    assert "routes.legs.steps" in routes_api.calls.last.request.headers["X-Goog-FieldMask"]
+    response = await compute(include_steps=True)
     assert response.json()["routes"][0]["legs"][0]["steps"] == [
-        {"instruction": "Turn left", "maneuver": "TURN_LEFT", "distance_m": 50, "duration_s": 5}
+        {"instruction": "Turn left.", "distance_m": 50, "duration_s": 5}
     ]
 
 
-async def test_equal_requests_are_computed_every_time(compute, routes_api, clock, billed, redis):
-    routes_api.return_value = answer(google_route(duration=600))
-    for minute in range(2):
-        clock.now = NOW + timedelta(minutes=minute)
-        body = (await compute()).json()
-        assert body["cached"] is False
-        assert datetime.fromisoformat(body["computed_at"]) == clock.now
-    assert routes_api.call_count == len(billed) == 2
-    # Rate limit counters are the only thing left in Redis.
-    assert all(isinstance(value, int) for value in redis.data.values())
+async def test_equal_requests_share_a_cached_route(compute, routes_api, clock, billed, redis):
+    routes_api.return_value = answer(geoapify_route(duration=600))
+    assert (await compute()).json()["cached"] is False
+    clock.now = NOW + timedelta(minutes=10)
+    # A position a few metres away, another departure and other options of the answer.
+    near = {"lat": COLOMBO["lat"] + 0.00004, "lng": COLOMBO["lng"]}
+    again = (await compute(origin=near, include_steps=True)).json()
+    assert again["cached"] is True
+    assert again["computed_at"] == "2026-12-17T02:31:00Z"
+    leg = again["routes"][0]["legs"][0]
+    assert leg["eta"] == "2026-12-17T08:21:00+05:30"
+    assert leg["steps"]
+    assert routes_api.call_count == len(billed) == 1
+    (key,) = [key for key in redis.data if key.startswith("cache:v1:route:")]
+    assert redis.expiry[key] == 86_400
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"destination": ELLA}, {"travel_mode": "WALK"}, {"avoid": {"tolls": True}}, {"stops": [ELLA]}],
+)
+async def test_other_requests_are_computed(compute, routes_api, change):
+    routes_api.side_effect = [
+        answer(geoapify_route()),
+        answer(geoapify_route(legs=1 + len(change.get("stops", [])))),
+    ]
+    await compute()
+    assert (await compute(**change)).json()["cached"] is False
+    assert routes_api.call_count == 2
 
 
 async def test_answers_must_not_be_stored_by_clients(compute, routes_api):
-    routes_api.return_value = answer(google_route())
+    routes_api.return_value = answer(geoapify_route())
     assert (await compute()).headers["Cache-Control"] == "no-store"
 
 
-async def test_no_route_is_404(compute, routes_api):
-    routes_api.return_value = answer()
+@pytest.mark.parametrize("reply", [answer(), refused(400)])
+async def test_no_route_is_404(compute, routes_api, reply, billed):
+    routes_api.return_value = reply
     response = await compute()
     assert (response.status_code, response.json()["type"]) == (404, "route_not_found")
+    assert "secret detail" not in response.text
+
+
+async def test_no_best_order_without_a_route(compute, routes_api):
+    routes_api.return_value = answer()
+    response = await compute(stops=[GALLE, ELLA], optimize_order=True)
+    assert response.json()["type"] == "route_not_found"
 
 
 @pytest.mark.parametrize(
@@ -255,7 +241,7 @@ async def test_no_route_is_404(compute, routes_api):
     [httpx.Response(500), httpx.Response(503), httpx.ReadTimeout("x"), httpx.ConnectError("x")],
 )
 async def test_temporary_failure_is_retried_once(compute, routes_api, failure, billed):
-    routes_api.side_effect = [failure, answer(google_route())]
+    routes_api.side_effect = [failure, answer(geoapify_route())]
     assert (await compute()).status_code == 200
     assert routes_api.call_count == 2
     assert len(billed) == 1
@@ -274,35 +260,56 @@ async def test_slow_provider_is_cut_off(compute, routes_api, monkeypatch):
 
     async def hang(_):
         attempts.append(1)
-        await google.asyncio.Event().wait()
+        await geoapify.asyncio.Event().wait()
 
-    monkeypatch.setattr(google, "_ATTEMPT_TIMEOUT_S", 0.02)
+    monkeypatch.setattr(geoapify, "_ATTEMPT_TIMEOUT_S", 0.02)
     routes_api.side_effect = hang
     assert (await compute()).status_code == 502
     assert len(attempts) == 2
 
 
 async def test_exhausted_quota_is_503_without_retry(compute, routes_api):
-    routes_api.return_value = httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED"}})
+    routes_api.return_value = refused(429)
     response = await compute()
     assert (response.status_code, response.json()["type"]) == (503, "quota_exhausted")
     assert routes_api.call_count == 1
 
 
-async def test_refused_request_is_not_retried_and_reveals_nothing(compute, routes_api):
-    routes_api.return_value = httpx.Response(403, json={"error": {"message": "key restricted"}})
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_refused_key_is_an_error_and_reveals_nothing(compute, routes_api, status, caplog):
+    routes_api.return_value = refused(status)
     response = await compute()
     assert response.status_code == 502
-    assert "key" not in response.text
+    assert "secret detail" not in response.text + caplog.text
     assert routes_api.call_count == 1
 
 
 @pytest.mark.parametrize(
     "reply",
     [
+        answer(geoapify_route()),
+        refused(401),
+        httpx.Response(500),
+        httpx.ConnectError(f"failed: {ROUTING_URL}?apiKey=test-geoapify-key"),
         httpx.Response(200, text="<html>"),
-        httpx.Response(200, json={"routes": [{"distanceMeters": 1}]}),
-        answer(google_route(legs=2)),
+    ],
+)
+async def test_the_key_never_reaches_logs_or_answers(compute, routes_api, reply, caplog):
+    """Geoapify takes the key in the address, which libraries like to log."""
+    caplog.set_level("INFO")
+    routes_api.side_effect = [reply, reply]
+    response = await compute()
+    assert "provider.call" in caplog.text
+    assert "test-geoapify-key" not in caplog.text + response.text
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, text="<html>"),
+        httpx.Response(200, json={"results": [{"distance": 1}]}),
+        httpx.Response(200, json={}),
+        answer(geoapify_route(legs=2)),
     ],
 )
 async def test_unexpected_answer_is_502(compute, routes_api, reply):
@@ -314,11 +321,11 @@ async def test_unexpected_answer_is_502(compute, routes_api, reply):
     ("change", "location"),
     [
         ({"origin": {"lat": 13.08, "lng": 80.27}}, "body.origin.lat"),
-        ({"stops": [KANDY] * 11}, "body.stops"),
+        ({"stops": [KANDY] * 9}, "body.stops"),
         ({"stops": [KANDY | {"dwell_minutes": -1}]}, "body.stops.0.dwell_minutes"),
         ({"travel_mode": "FLY"}, "body.travel_mode"),
         ({"departure_time": "2026-12-17T09:00:00"}, "body.departure_time"),
-        ({"trafic": False}, "body.trafic"),
+        ({"traffic": True}, "body.traffic"),
     ],
 )
 async def test_invalid_input(compute, routes_api, change, location):
@@ -328,64 +335,21 @@ async def test_invalid_input(compute, routes_api, change, location):
     assert not routes_api.called
 
 
-async def test_past_departure(compute, routes_api):
-    routes_api.return_value = answer(google_route())
+async def test_departure(compute, routes_api):
+    routes_api.return_value = answer(geoapify_route())
     old = await compute(departure_time=(NOW - timedelta(minutes=6)).isoformat())
     assert (old.status_code, old.json()["type"]) == (422, "departure_in_past")
     slightly_old = await compute(departure_time=(NOW - timedelta(minutes=4)).isoformat())
-    assert slightly_old.status_code == 200
-    assert "departureTime" not in sent(routes_api)
+    assert slightly_old.json()["departure_time"] == "2026-12-17T02:31:00Z"
+    later = await compute(departure_time="2026-12-18T09:00:00+05:30")
+    assert later.json()["routes"][0]["legs"][0]["eta"] == "2026-12-18T09:01:40+05:30"
 
 
 async def test_sign_in_is_required(client):
-    for path in ("compute", "matrix"):
-        assert (await client.post(f"/v1/routes/{path}", json=TRIP)).status_code == 401
+    assert (await client.post("/v1/routes/compute", json=TRIP)).status_code == 401
 
 
 async def test_route_limit_applies(compute, routes_api):
-    routes_api.return_value = answer(google_route())
+    routes_api.return_value = answer(geoapify_route())
     responses = [await compute() for _ in range(31)]
     assert [r.status_code for r in responses] == [200] * 30 + [429]
-
-
-async def test_matrix(matrix, matrix_api, billed):
-    found = {
-        "originIndex": 1,
-        "status": {},
-        "condition": "ROUTE_EXISTS",
-        "distanceMeters": 9,
-        "duration": "3s",
-        "staticDuration": "2s",
-    }
-    missing = {"status": {}, "condition": "ROUTE_NOT_FOUND"}
-    matrix_api.return_value = httpx.Response(200, json=[found, missing])
-    response = await matrix([COLOMBO, GALLE], [KANDY])
-    keys = ("origin_index", "destination_index", "reachable", "distance_m", "duration_s")
-    assert [tuple(item[key] for key in keys) for item in response.json()["elements"]] == [
-        (0, 0, False, None, None),
-        (1, 0, True, 9, 3),
-    ]
-    assert "status" in matrix_api.calls.last.request.headers["X-Goog-FieldMask"].split(",")
-    assert billed == [("routes.compute_route_matrix.essentials", 2)]
-    assert (await matrix([COLOMBO, GALLE], [KANDY])).json()["cached"] is False
-    assert matrix_api.call_count == 2
-
-
-async def test_matrix_element_error_is_unreachable(matrix, matrix_api):
-    matrix_api.return_value = httpx.Response(
-        200, json=[{"status": {"code": 3}, "condition": "ROUTE_EXISTS", "distanceMeters": 9}]
-    )
-    response = await matrix([COLOMBO], [KANDY], traffic=True)
-    assert response.json()["elements"][0]["reachable"] is False
-    assert response.json()["traffic_included"] is True
-
-
-async def test_matrix_size_is_capped(matrix, matrix_api):
-    response = await matrix([COLOMBO] * 6, [KANDY] * 5)
-    assert (response.status_code, response.json()["type"]) == (422, "matrix_too_large")
-    assert not matrix_api.called
-
-
-async def test_matrix_unexpected_answer_is_502(matrix, matrix_api):
-    matrix_api.return_value = httpx.Response(200, json={"not": "a list"})
-    assert (await matrix([COLOMBO], [KANDY])).status_code == 502

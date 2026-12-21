@@ -3,78 +3,49 @@ Module: base.py
 
 Description:
     Provider-neutral routing interface. Services depend on this module only, so a
-    provider can be replaced without touching endpoints or ranking.
+    provider can be replaced without touching endpoints.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
-from dataclasses import dataclass
-from datetime import datetime
-from enum import StrEnum
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.schemas.common import Coordinate
-from app.schemas.routes import Avoid, MatrixElement, Step, TrafficSegment, TravelMode
+from app.schemas.routes import Avoid, Step, TravelMode
 from app.services.usage import UsageRecorder
 
 
-class TrafficLevel(StrEnum):
-    """How much effort the provider puts into live traffic."""
+class RouteQuery(BaseModel):
+    """A fully resolved route request. All its fields change the answer."""
 
-    NONE = "none"
-    AWARE = "aware"
-    OPTIMAL = "optimal"
-
-
-@dataclass(frozen=True, slots=True)
-class RouteQuery:
-    """A fully resolved route request. ``departure`` is None for an immediate start."""
+    model_config = ConfigDict(frozen=True)
 
     origin: Coordinate
     destination: Coordinate
     stops: tuple[Coordinate, ...]
     travel_mode: TravelMode
-    traffic: TrafficLevel
-    departure: datetime | None
-    alternatives: bool
     optimize_order: bool
     avoid: Avoid
-    include_steps: bool
-    language: str
-
-
-@dataclass(frozen=True, slots=True)
-class MatrixQuery:
-    """A fully resolved matrix request."""
-
-    origins: tuple[Coordinate, ...]
-    destinations: tuple[Coordinate, ...]
-    travel_mode: TravelMode
-    traffic: TrafficLevel
-    departure: datetime | None
 
 
 class ProviderLeg(BaseModel):
-    """A leg without arrival time, which depends on the request."""
+    """A leg without arrival time, which depends on the departure."""
 
     distance_m: int
     duration_s: int
-    static_duration_s: int
-    steps: list[Step] | None = None
+    steps: list[Step]
 
 
 class ProviderRoute(BaseModel):
-    """A route as calculated by a provider, before ranking."""
+    """A route as calculated by a provider."""
 
     distance_m: int
     duration_s: int
-    static_duration_s: int
     polyline: str
-    traffic_segments: list[TrafficSegment]
     legs: list[ProviderLeg]
     stop_order: list[int]
 
@@ -82,16 +53,13 @@ class ProviderRoute(BaseModel):
 class RoutingProvider(Protocol):
     """A source of routes.
 
-    Implementations record billable calls on ``usage`` and raise ``ProviderError`` or
-    ``ProviderQuotaError`` on failure.
+    Implementations pay for and record billable calls through ``usage`` and raise
+    ``ProviderError`` or ``ProviderQuotaError`` on failure.
     """
 
     @property
     def name(self) -> str:
         """Stable identifier reported in responses."""
 
-    async def compute_routes(self, query: RouteQuery, usage: UsageRecorder) -> list[ProviderRoute]:
-        """Return routes in the provider's order, or an empty list if there is none."""
-
-    async def compute_matrix(self, query: MatrixQuery, usage: UsageRecorder) -> list[MatrixElement]:
-        """Return one element per pair, in any order."""
+    async def compute_route(self, query: RouteQuery, usage: UsageRecorder) -> ProviderRoute | None:
+        """Return the route, or None if nothing connects the points."""

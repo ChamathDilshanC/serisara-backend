@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 from collections.abc import AsyncIterator
@@ -24,8 +24,8 @@ async def usage_recorder(
 ) -> AsyncIterator[UsageRecorder]:
     """Provide a recorder that is written after the response has been sent.
 
-    The code after ``yield`` also runs when the endpoint fails, so a call that Google
-    billed is counted even if a later step raised an error.
+    The code after ``yield`` also runs when the endpoint fails, so a call that the
+    provider billed is counted even if a later step raised an error.
     """
     recorder = UsageRecorder(user.id, request.scope["endpoint"].__name__)
     try:
@@ -35,7 +35,7 @@ async def usage_recorder(
 
 
 def no_store(response: Response) -> None:
-    """Tell clients and proxies not to keep content from Google, as its terms require."""
+    """Tell proxies not to keep answers that show where somebody is or wants to go."""
     response.headers["Cache-Control"] = "no-store"
 
 

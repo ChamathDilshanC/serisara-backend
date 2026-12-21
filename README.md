@@ -1,10 +1,10 @@
 # Serisara backend
 
-FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, limits paid map calls, ranks routes, and stores trips and curated places.
+FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, computes routes and searches places within the credits of a free map plan, and stores trips and curated places.
 
-**Status:** every version 1 endpoint is implemented and tested locally. Nothing is deployed, and no real Google call has been made yet.
+**Status:** every version 1 endpoint is implemented and tested locally. Nothing is deployed.
 
-**Stack:** Python 3.12, FastAPI, Pydantic v2, asyncpg, Supabase Postgres with PostGIS, Upstash Redis, Google Routes and Places APIs, Vercel.
+**Stack:** Python 3.12, FastAPI, Pydantic v2, asyncpg, Supabase Postgres with PostGIS, Upstash Redis, Geoapify, Vercel.
 
 ## Run it locally
 
@@ -18,7 +18,7 @@ cp .env.example .env          # then replace the placeholders you need
 uv run uvicorn app.main:app --reload
 ```
 
-The values in `.env.example` match these local services. Only the Google key and the Supabase service role key (`npx supabase status`) are left to fill in.
+The values in `.env.example` match these local services. Only the Geoapify key and the Supabase service role key (`npx supabase status`) are left to fill in.
 
 Emails from the local Supabase, such as sign-in codes, are not sent; read them at <http://127.0.0.1:55324>.
 
@@ -34,7 +34,7 @@ Open <http://localhost:8000/docs>. The service refuses to start if a required va
 
 ## Configuration
 
-Every variable is described in [.env.example](.env.example). Required: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `GOOGLE_MAPS_SERVER_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+Every variable is described in [.env.example](.env.example). Required: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `GEOAPIFY_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
 
 ## Test
 
@@ -63,7 +63,7 @@ app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
 i18n-review/       Texts for the review by native speakers
 legal/             Drafts of the terms of use and the privacy policy
-scripts/           OpenAPI export, translation review, manual Google smoke test
+scripts/           OpenAPI export, translation review, manual Geoapify smoke test
 supabase/          Migrations, seed and local configuration
 tests/             Unit, API, database, Redis and load tests
 compose.yaml       Local Redis

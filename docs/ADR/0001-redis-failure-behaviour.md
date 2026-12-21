@@ -1,6 +1,6 @@
 # 0001: Behaviour when Redis is unavailable
 
-**Status:** Accepted, implemented.
+**Status:** Accepted, implemented. [ADR 0004](0004-geoapify-for-places-and-routes.md) extends failing closed to every call to the map provider, so the first consequence below no longer applies.
 
 ## Context
 
