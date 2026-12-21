@@ -50,11 +50,6 @@ async def compute_trip_route(
 
     if len(inputs.stops) < 2:
         raise ConflictError("A route needs at least two stops.", code="trip_not_routable")
-    if any(stop["lat"] is None for stop in inputs.stops):
-        # The position came from Google and has expired. Nothing here can look it up again.
-        raise ConflictError(
-            "A stop has no position any more. Choose its place again.", code="trip_not_routable"
-        )
     return await routing.compute(_to_request(inputs), usage)
 
 

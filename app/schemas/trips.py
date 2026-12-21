@@ -11,7 +11,6 @@ Last Modified: 2026-12-21
 
 import uuid
 from datetime import datetime
-from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, model_validator
@@ -24,7 +23,6 @@ from app.schemas.common import (
     RequestModel,
     Text,
 )
-from app.schemas.places import GooglePlaceId
 from app.schemas.routes import MAX_STOPS, Avoid, TravelMode
 
 Title = Annotated[Text, Field(max_length=120)]
@@ -36,41 +34,25 @@ class TripOptions(RequestModel):
     avoid: Avoid = Field(default_factory=Avoid)
 
 
-class CoordsSource(StrEnum):
-    """Where the position of a stop came from. Google's may be kept for 30 days only."""
-
-    USER = "user"
-    SERISARA = "serisara"
-    GOOGLE = "google"
-
-
 class TripStopInput(RequestModel):
     """A stop to save. Its place in the list is its place in the trip."""
 
     label: Annotated[Text, Field(max_length=200)] | None = Field(
         default=None,
-        description="Text typed by the user. Never send a name that came from Google.",
+        description="Name of the stop. Required without `place_id`.",
     )
     lat: Latitude | None = None
     lng: Longitude | None = None
-    google_place_id: GooglePlaceId | None = None
     place_id: uuid.UUID | None = Field(
         default=None, description="ID of a curated place. Its own position is then used."
     )
     dwell_minutes: DwellMinutes = 0
 
-    @property
-    def coords_source(self) -> CoordsSource:
-        """Derive the source, so that a client cannot declare Google content as its own."""
-        if self.place_id:
-            return CoordsSource.SERISARA
-        return CoordsSource.GOOGLE if self.google_place_id else CoordsSource.USER
-
     @model_validator(mode="after")
     def _check_position(self) -> Self:
         if (self.lat is None) != (self.lng is None):
             raise ValueError("send lat and lng together")
-        if self.coords_source is CoordsSource.USER and (self.lat is None or self.label is None):
+        if self.place_id is None and (self.lat is None or self.label is None):
             raise ValueError("send label, lat and lng, or the ID of a place")
         return self
 
@@ -119,14 +101,10 @@ class TripStop(BaseModel):
 
     id: uuid.UUID = Field(description="Changes whenever the stops are replaced.")
     position: int
-    label: str | None = Field(description="Typed by the user.")
+    label: str | None = Field(description="Name given to the stop.")
     place_name: str | None = Field(description="Name of the curated place.")
-    lat: float | None = Field(
-        description="Null for an old stop whose position has expired. Choose the place again."
-    )
-    lng: float | None
-    coords_source: CoordsSource
-    google_place_id: str | None
+    lat: float
+    lng: float
     place_id: uuid.UUID | None
     dwell_minutes: int
 

@@ -19,7 +19,6 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.schemas.common import RequestModel, Text
 
 # Place IDs have no documented format. This excludes anything that could alter a URL.
-GooglePlaceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{10,300}$")]
 # Those of Geoapify grow with the name of the place. The longest one seen has 304 characters.
 ProviderPlaceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{10,1000}$")]
 
