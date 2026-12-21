@@ -32,7 +32,7 @@ A second script shows what the Explore tab can expect: the places of each catego
 uv run python -m scripts.smoke_explore
 ```
 
-**Verified** on 2026-12-21: the places. The forecast has **not been run** yet.
+**Verified** on 2026-12-21: both parts. The forecast has a "feels like" temperature, 62 hourly steps, then steps of 6 hours up to 9 days ahead. The UV index ends with the hourly steps, and there is no chance of rain for Sri Lanka.
 
 ## Load test
 
