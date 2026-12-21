@@ -43,6 +43,40 @@ async def fetch_nearby(
     )
 
 
+async def fetch_own_places(
+    connection: Connection,
+    lat: float,
+    lng: float,
+    radius_m: int,
+    category: str | None,
+    language: str,
+) -> list[asyncpg.Record]:
+    """Return at most 50 places around a point, the nearest first.
+
+    ``name`` is in the requested language, with English filling gaps. ``all_names`` has every
+    name and alias, to recognise the same place in another source.
+    """
+    return await connection.fetch(
+        """
+        select n.id,
+          coalesce(case $5::text when 'si' then p.name_si when 'ta' then p.name_ta end, p.name)
+            as name,
+          n.description, n.category_slug as category, n.place_lat as lat, n.place_lng as lng,
+          n.district, n.google_place_id, n.is_hidden_gem, n.photo_path,
+          round(n.distance_m)::int as distance_m, n.visit_minutes, n.rating, n.reviews_count,
+          array_remove(array[p.name, p.name_si, p.name_ta] || p.aliases, null) as all_names
+        from public.nearby_places($1, $2, $3, $4, 'distance', false) n
+        join public.places p on p.id = n.id
+        order by n.distance_m, n.id
+        """,
+        lat,
+        lng,
+        radius_m,
+        category,
+        language,
+    )
+
+
 async def search_places(
     connection: Connection,
     term: str,

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     rate_limit_place_details_per_minute: int = Field(default=60, gt=0)
     rate_limit_discover_per_minute: int = Field(default=120, gt=0)
     rate_limit_discover_anonymous_per_minute: int = Field(default=60, gt=0)
+    rate_limit_explore_per_minute: int = Field(default=20, gt=0)
     rate_limit_weather_per_minute: int = Field(default=60, gt=0)
     rate_limit_weather_summaries_per_minute: int = Field(default=30, gt=0)
     rate_limit_writes_per_minute: int = Field(default=60, gt=0)
@@ -74,6 +75,7 @@ class Settings(BaseSettings):
     cache_ttl_nearby_s: int = Field(default=600, ge=0)
     cache_ttl_suggestions_s: int = Field(default=7 * 86_400, ge=0)
     cache_ttl_place_details_s: int = Field(default=30 * 86_400, ge=0)
+    cache_ttl_explore_s: int = Field(default=30 * 86_400, ge=0)
     cache_ttl_routes_s: int = Field(default=86_400, ge=0)
     # MET Norway asks for 3 hours between two requests for a place outside northern Europe.
     # The second value is how old a forecast may get while no newer one can be fetched.

@@ -15,7 +15,7 @@ from typing import Annotated
 from fastapi import Depends, Request, Response
 
 from app.api.resources import ResourcesDep
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, OptionalUser
 from app.services.usage import UsageRecorder
 
 
@@ -34,9 +34,24 @@ async def usage_recorder(
         await recorder.flush(resources.db)
 
 
+async def optional_usage_recorder(
+    request: Request, user: OptionalUser, resources: ResourcesDep
+) -> AsyncIterator[UsageRecorder | None]:
+    """Provide a recorder for signed-in callers, and None for guests, who cannot pay."""
+    if user is None:
+        yield None
+        return
+    recorder = UsageRecorder(user.id, request.scope["endpoint"].__name__)
+    try:
+        yield recorder
+    finally:
+        await recorder.flush(resources.db)
+
+
 def no_store(response: Response) -> None:
     """Tell proxies not to keep answers that show where somebody is or wants to go."""
     response.headers["Cache-Control"] = "no-store"
 
 
 UsageDep = Annotated[UsageRecorder, Depends(usage_recorder)]
+OptionalUsageDep = Annotated[UsageRecorder | None, Depends(optional_usage_recorder)]

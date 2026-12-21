@@ -26,6 +26,7 @@ from app.core.redis import RedisGuard, create_redis
 from app.db.pool import Database
 from app.services.account import AccountService
 from app.services.discover import DiscoverService
+from app.services.explore import ExploreService
 from app.services.geoapify import GeoapifyClient
 from app.services.met_norway import MetNorwayClient
 from app.services.offline import OfflineService
@@ -51,6 +52,7 @@ class Resources:
     routing: RoutingService
     places: PlacesService
     discover: DiscoverService
+    explore: ExploreService
     weather: WeatherService
     trips: TripService
     offline: OfflineService
@@ -66,6 +68,7 @@ def build_resources(
     rate_limiter = RateLimiter(guard, settings)
     storage = StorageService(http, settings)
     geoapify = GeoapifyClient(http, settings.geoapify_api_key, CreditBudget(guard, settings))
+    discover = DiscoverService(db, cache, settings)
     pace = ProviderPace(guard, "met-norway", settings.met_norway_requests_per_second)
     met_norway = MetNorwayClient(http, pace, cache, settings)
     return Resources(
@@ -77,7 +80,8 @@ def build_resources(
         rate_limiter=rate_limiter,
         routing=RoutingService(GeoapifyRoutesProvider(geoapify), cache, settings),
         places=PlacesService(geoapify, db, cache, settings),
-        discover=DiscoverService(db, cache, settings),
+        discover=discover,
+        explore=ExploreService(discover, geoapify, cache, settings),
         weather=WeatherService(met_norway, cache, settings),
         trips=TripService(db, cache),
         offline=OfflineService(db, storage),

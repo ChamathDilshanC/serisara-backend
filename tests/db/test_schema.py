@@ -134,6 +134,9 @@ async def test_seed_has_translated_categories_and_only_draft_samples(sandbox):
         "hike",
         "food",
         "viewpoint",
+        "attraction",
+        "nature",
+        "heritage",
     }
     samples = await sandbox.connection.fetch(
         "select distinct status from public.places where name like '[SAMPLE]%'"

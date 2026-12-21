@@ -101,6 +101,8 @@ A new table with data of a user needs a delete in `app/db/queries/account.py` an
 
 [supabase/seed.sql](../supabase/seed.sql) adds six categories in English, Sinhala and Tamil, and sample places and a region marked `[SAMPLE]`. The samples are drafts with approximate, unverified coordinates, so the API never returns them. The translations need a native speaker's review (**Open Question**). `db push` does not run the seed on a hosted project unless you add `--include-seed`.
 
+Three more categories (attraction, nature, heritage) come from the migration `20261221140000_explore_categories`, so hosted projects get them too. The maintainer approved their Sinhala names on 2026-12-21; the Tamil names need a review.
+
 ## Working with migrations
 
 ```bash
@@ -119,6 +121,12 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run
 ## Rollback
 
 Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. Those from 2026-12-17 were run on a local database on that day; those from 2026-12-21 were not run as written here.
+
+**`20261221140000_explore_categories`**: fails while a place uses one of the categories, so move those first.
+
+```sql
+delete from public.categories where slug in ('attraction', 'nature', 'heritage');
+```
 
 **`20261221130000_remove_google_stops`**: the migration refuses to run while a stop from Google is left, so nothing is lost. A rollback only brings back unused columns. For the scheduled job, repeat the last part of `20261217140000_google_terms_compliance`.
 

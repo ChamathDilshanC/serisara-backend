@@ -19,6 +19,7 @@ Targets are goals. The measurements below come from one development machine, not
 | Nearby curated places | Point rounded to 4 decimals (11 m), radius, category, sort | 10 min | `CACHE_TTL_NEARBY_S` |
 | Suggestions | Text in lower case, language, position rounded to 1 decimal (11 km) | 7 days | `CACHE_TTL_SUGGESTIONS_S` |
 | Place details | Place ID, language | 30 days | `CACHE_TTL_PLACE_DETAILS_S` |
+| Places to explore | Centre rounded to 2 decimals (1 km), distance, kind | 30 days | `CACHE_TTL_EXPLORE_S` |
 | Routes | All points rounded to 4 decimals, mode, best order, what to avoid | 24 h | `CACHE_TTL_ROUTES_S` |
 | Weather | Centre of an area of 0.05 degrees (5.5 km) | Fresh for 3 h, or longer if MET Norway says so; kept for 12 h | `CACHE_TTL_WEATHER_S`, `CACHE_MAX_AGE_WEATHER_S` |
 | Pause after MET Norway refused a request | One for all | 10 min | Fixed |
@@ -43,6 +44,7 @@ Targets are goals. The measurements below come from one development machine, not
 | Autocomplete | 120 per minute | Sign-in required | Refuse with 503, see below |
 | Place details | 60 per minute | Sign-in required | Refuse with 503, see below |
 | Discover | 120 per minute | 60 per minute | Allow |
+| Explore | 20 per minute | 20 per minute | Allow, with our own places only |
 | Weather at a point | 60 per minute | 60 per minute | Allow, but there is no weather then |
 | Weather at several points | 30 per minute | 30 per minute | As above |
 | Requests to MET Norway | 10 per second for everyone together | Included | No weather |
@@ -70,6 +72,7 @@ Geoapify's free plan has 3,000 credits a day and 5 requests per second, and need
 | --- | --- | --- |
 | Search | 1 | `geoapify.autocomplete` |
 | Place details | 1 | `geoapify.place_details` |
+| Places to explore | 3 for 5 and 10 km, 4 for 25 km, 6 for 50 km | `geoapify.places` |
 | Route | 1 per leg, plus 1 per feature to avoid | `geoapify.routing` |
 | Route with the best order of *n* stops in between | As above, plus *n* × *n* | `geoapify.routing` |
 
