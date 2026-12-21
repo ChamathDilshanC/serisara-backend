@@ -33,11 +33,8 @@ class StopRow(NamedTuple):
     label: str | None
     lat: float | None
     lng: float | None
-    google_place_id: str | None
     place_id: uuid.UUID | None
     dwell_minutes: int
-    coords_source: str
-    coords_fetched_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,14 +90,10 @@ async def fetch_trip(connection: Connection, trip_id: uuid.UUID) -> asyncpg.Reco
 
 
 async def fetch_stops(connection: Connection, trip_id: uuid.UUID) -> list[asyncpg.Record]:
-    """Return a trip's stops in order. A check constraint allows at most 10.
-
-    The position is null if it came from Google and has been cleared since.
-    """
+    """Return a trip's stops in order. A check constraint allows at most 10."""
     return await connection.fetch(
         """
-        select s.id, s.position, s.label, p.name as place_name, s.google_place_id, s.place_id,
-          s.dwell_minutes, s.coords_source, s.coords_fetched_at,
+        select s.id, s.position, s.label, p.name as place_name, s.place_id, s.dwell_minutes,
           extensions.st_y(s.location::extensions.geometry) as lat,
           extensions.st_x(s.location::extensions.geometry) as lng
         from public.trip_stops s left join public.places p on p.id = s.place_id
@@ -157,29 +150,21 @@ async def insert_stops(
     await connection.execute(
         """
         insert into public.trip_stops
-          (trip_id, position, label, location, google_place_id, place_id, dwell_minutes,
-           coords_source, coords_fetched_at)
+          (trip_id, position, label, location, place_id, dwell_minutes)
         select $1, s.ordinal - 1, s.label,
           coalesce(p.location, extensions.st_point(s.lng, s.lat)::extensions.geography),
-          s.google_place_id, s.place_id, s.dwell_minutes, s.coords_source, s.coords_fetched_at
+          s.place_id, s.dwell_minutes
         from unnest(
-          $2::text[], $3::float8[], $4::float8[], $5::text[], $6::uuid[], $7::int[], $8::text[],
-          $9::timestamptz[]
-        ) with ordinality as s (
-          label, lat, lng, google_place_id, place_id, dwell_minutes, coords_source,
-          coords_fetched_at, ordinal
-        )
+          $2::text[], $3::float8[], $4::float8[], $5::uuid[], $6::int[]
+        ) with ordinality as s (label, lat, lng, place_id, dwell_minutes, ordinal)
         left join public.places p on p.id = s.place_id
         """,
         trip_id,
         [stop.label for stop in stops],
         [stop.lat for stop in stops],
         [stop.lng for stop in stops],
-        [stop.google_place_id for stop in stops],
         [stop.place_id for stop in stops],
         [stop.dwell_minutes for stop in stops],
-        [stop.coords_source for stop in stops],
-        [stop.coords_fetched_at for stop in stops],
     )
 
 

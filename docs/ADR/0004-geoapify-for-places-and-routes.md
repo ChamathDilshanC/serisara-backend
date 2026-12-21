@@ -1,6 +1,6 @@
 # 0004: Geoapify for places and routes
 
-**Status:** Accepted, implemented. Supersedes [ADR 0002](0002-google-maps-terms-compliance.md), whose rule for positions from Google applies until the last of them are removed, and extends [ADR 0001](0001-redis-failure-behaviour.md) to all provider calls.
+**Status:** Accepted, implemented. Supersedes [ADR 0002](0002-google-maps-terms-compliance.md), and extends [ADR 0001](0001-redis-failure-behaviour.md) to all provider calls.
 
 ## Context
 
@@ -30,6 +30,7 @@ Real requests on 2026-12-21 (32 searches, 6 routes, 2 place details) showed:
 6. **Every provider call fails closed.** If Redis is down, the budget cannot be checked and nothing is spent. Until now only routes did.
 7. Answers are cached: suggestions for 7 days, place details for 30 days, routes for 24 hours. Arrival times are calculated for each request and not cached.
 8. The API field `google_place_id` of suggestions and details becomes `provider_place_id`. Nothing is released yet, so the contract changes within `/v1`, once.
+9. A stop is saved with its name and position, whatever it was chosen from. The columns, the cleanup job and the API fields for positions from Google are removed.
 
 ## Alternatives
 

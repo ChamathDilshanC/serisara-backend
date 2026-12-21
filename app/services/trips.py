@@ -2,19 +2,18 @@
 Module: trips.py
 
 Description:
-    Business rules for trips: ownership, pagination, idempotent creation, and how long
-    positions from Google are kept.
+    Business rules for trips: ownership, pagination and idempotent creation.
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import base64
 import hashlib
 import uuid
-from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 import asyncpg
@@ -34,7 +33,6 @@ from app.db.pool import Connection, Database
 from app.db.queries import trips as queries
 from app.schemas.common import PlausibleDatetime
 from app.schemas.trips import (
-    CoordsSource,
     Trip,
     TripCreate,
     TripOptions,
@@ -173,9 +171,8 @@ class TripService:
         """
         async with self._db.transaction() as connection:
             await ensure_trip_owner(connection, trip_id, user, lock=True)
-            current = await queries.fetch_stops(connection, trip_id)
             await queries.delete_stops(connection, trip_id)
-            await _insert_stops(connection, trip_id, stops, current)
+            await _insert_stops(connection, trip_id, stops)
             # Without changes this only renews updated_at, which orders the trip list.
             await queries.update_trip(connection, trip_id)
             return await _load_trip(connection, trip_id, user)
@@ -208,48 +205,16 @@ class TripService:
 
 
 async def _insert_stops(
-    connection: Connection,
-    trip_id: uuid.UUID,
-    stops: Sequence[TripStopInput],
-    current: Iterable[asyncpg.Record] = (),
+    connection: Connection, trip_id: uuid.UUID, stops: Sequence[TripStopInput]
 ) -> None:
-    known = {
-        row["google_place_id"]: row
-        for row in current
-        if row["coords_source"] == CoordsSource.GOOGLE
-    }
-    rows = [_to_row(stop, known.get(stop.google_place_id)) for stop in stops]
+    rows = [queries.StopRow(**stop.model_dump()) for stop in stops]
     try:
         await queries.insert_stops(connection, trip_id, rows)
-    # An unknown place also has no position, which a check constraint may refuse first.
-    except (asyncpg.ForeignKeyViolationError, asyncpg.CheckViolationError) as error:
+    # An unknown place also has no position, which may be refused first.
+    except (asyncpg.ForeignKeyViolationError, asyncpg.NotNullViolationError) as error:
         raise UnprocessableError(
             "A stop refers to a curated place that does not exist.", code="unknown_place"
         ) from error
-
-
-def _to_row(stop: TripStopInput, known: asyncpg.Record | None) -> queries.StopRow:
-    """Build the row of a stop. ``known`` is the trip's current stop at the same Google place.
-
-    Sending a Google position back unchanged must not extend its 30 days, so it keeps the
-    date on which it was fetched.
-    """
-    lat, lng, fetched_at = stop.lat, stop.lng, None
-    if stop.coords_source is CoordsSource.GOOGLE:
-        if known and (lat is None or (lat, lng) == (known["lat"], known["lng"])):
-            lat, lng, fetched_at = known["lat"], known["lng"], known["coords_fetched_at"]
-        elif lat is not None:
-            fetched_at = datetime.now(UTC)
-    return queries.StopRow(
-        label=stop.label,
-        lat=lat,
-        lng=lng,
-        google_place_id=stop.google_place_id,
-        place_id=stop.place_id,
-        dwell_minutes=stop.dwell_minutes,
-        coords_source=stop.coords_source,
-        coords_fetched_at=fetched_at,
-    )
 
 
 async def _load_trip(connection: Connection, trip_id: uuid.UUID, user: User) -> Trip:

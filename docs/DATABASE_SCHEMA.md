@@ -22,28 +22,13 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
 | `favorites` | `user_id`, `place_id`, `created_at` | Composite primary key |
 | `trips` | `id`, `user_id`, `title`, `travel_mode`, `depart_at`, `options`, `is_public`, timestamps | `options` is a JSON object; mode is `DRIVE`, `TWO_WHEELER`, `BICYCLE` or `WALK` |
-| `trip_stops` | `id`, `trip_id`, `position`, `label`, `location`, `google_place_id`, `place_id`, `dwell_minutes`, `coords_source`, `coords_fetched_at` | Position 0 to 9, unique per trip. See [positions from Google](#positions-from-google) |
+| `trip_stops` | `id`, `trip_id`, `position`, `label`, `location`, `place_id`, `dwell_minutes` | Position 0 to 9, unique per trip; `location` is required |
 | `offline_regions` | `id`, `name`, `bbox`, `places_count`, `version`, `status`, `updated_at` | Draft or published |
 | `api_usage` | `id`, `user_id`, `endpoint`, `provider_sku`, `units`, `created_at` | Deleted with the account, not kept without the user |
 
-Place search and routes no longer come from Google. Only place IDs and the positions described next are left, until a later migration removes them from stops. The table `trip_routes` existed until migration `20261217140000` and was dropped, because Google's terms do not allow storing routes ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
+`label` is the name of a stop. It is optional only for a stop with a `place_id`; the API enforces that. `places.google_place_id` stays for links to a place that we curate by hand. Nothing is requested with it.
 
-### Positions from Google
-
-| `coords_source` | `location` | `coords_fetched_at` |
-| --- | --- | --- |
-| `user`, set by the user | Required | Null |
-| `serisara`, from `places` | Required | Null |
-| `google` | Null after expiry | Set together with `location` |
-
-Check constraints enforce the table, require a `google_place_id` for `google`, and refuse one for `user`. The `pg_cron` job `purge-google-coordinates` runs daily at 20:15 UTC and clears Google positions older than 29 days, so none passes 30 days between two runs. `label` is optional and holds only text typed by the user.
-
-Check that the job runs, for example after a restore:
-
-```sql
-select status, return_message, start_time from cron.job_run_details
-order by start_time desc limit 5;
-```
+The table `trip_routes` existed until migration `20261217140000`, and positions from Google until `20261221130000` ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)). The extension `pg_cron` is still installed, without a job.
 
 **Ten stops per trip** follows from two constraints, the position range and its uniqueness, so concurrent requests cannot exceed it. The unique constraint is deferrable, so a transaction can swap positions after `set constraints ... deferred`.
 
@@ -59,7 +44,6 @@ order by start_time desc limit 5;
 | `trips_user_updated_idx` (`user_id, updated_at desc, id desc`) | Trip list with a stable cursor |
 | `trip_stops_position_unique` (`trip_id, position`) | Ordered stops |
 | `reviews_place_created_idx`, `place_tips_place_idx`, `place_photos_place_idx` | Content of a place |
-| `trip_stops_coords_fetched_idx` (partial) | The daily cleanup |
 | `api_usage_created_idx`, `api_usage_user_created_idx` | Cost reports |
 | Others on foreign keys | Fast cascades |
 
@@ -70,7 +54,6 @@ order by start_time desc limit 5;
 | `nearby_places(lat, lng, radius_m, category, sort, hidden_gems_only)` | Published places around a point with their rating, by distance, popularity or date. Radius capped at 50 km, 50 rows |
 | `places_along_route(encoded_polyline, buffer_m)` | The 50 published hidden gems closest to a route, in travel order. Buffer capped at 20 km |
 | `refresh_offline_region(region_id)` | Admins: recount places and raise the version |
-| `purge_google_coordinates()` | Clears expired Google positions. Only the scheduled job and the backend role may run it |
 | `is_admin()` | True if the JWT has `app_metadata.role = admin`. Users cannot change `app_metadata` |
 | `handle_new_user()`, `set_updated_at()` | Triggers |
 
@@ -135,7 +118,17 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run
 
 ## Rollback
 
-Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. They were run on a local database on 2026-12-17.
+Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. Those from 2026-12-17 were run on a local database on that day; those from 2026-12-21 were not run as written here.
+
+**`20261221130000_remove_google_stops`**: the migration refuses to run while a stop from Google is left, so nothing is lost. A rollback only brings back unused columns. For the scheduled job, repeat the last part of `20261217140000_google_terms_compliance`.
+
+```sql
+alter table public.trip_stops
+  alter column location drop not null,
+  add column google_place_id text,
+  add column coords_source text not null default 'user',
+  add column coords_fetched_at timestamptz;
+```
 
 **`20261221120000_place_names`**: the names are lost, so export them first.
 

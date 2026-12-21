@@ -17,7 +17,7 @@ import httpx
 import pytest
 import respx
 
-from tests.geoapify import COLOMBO, ROUTING_URL, answer, geoapify_route, sent
+from tests.geoapify import ROUTING_URL, answer, geoapify_route, sent
 
 
 @pytest.fixture
@@ -68,15 +68,6 @@ async def test_unroutable_trips(api, sandbox, routes_api, owner):
     for trip in (lonely, strange, abroad):
         response = await api.post(f"/v1/trips/{trip}/route", headers=owner.headers)
         assert (response.status_code, response.json()["type"]) == (409, "trip_not_routable")
-    assert not routes_api.called
-
-
-async def test_a_stop_whose_position_has_expired(api, sandbox, routes_api, owner):
-    stops = [{"label": "Home", **COLOMBO}, {"google_place_id": "ChIJnoposition"}]
-    saved = await api.post("/v1/trips", json={"title": "T", "stops": stops}, headers=owner.headers)
-    url = f"/v1/trips/{saved.json()['id']}/route"
-    response = await api.post(url, headers=owner.headers)
-    assert (response.status_code, response.json()["type"]) == (409, "trip_not_routable")
     assert not routes_api.called
 
 

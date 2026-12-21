@@ -19,7 +19,7 @@ from tests.tokens import SignedIn
 
 STOPS = [
     {"label": "Colombo", **COLOMBO},
-    {"label": "Temple visit", **KANDY, "dwell_minutes": 60, "google_place_id": "ChIJkandy00000"},
+    {"label": "Temple visit", **KANDY, "dwell_minutes": 60},
     {"label": "Ella", **ELLA},
 ]
 TRIP = {"title": "Hill country", "stops": STOPS}
@@ -71,10 +71,31 @@ async def test_create_and_read(call, sandbox):
         "position": 1,
         "place_id": None,
         "place_name": None,
-        "coords_source": "google",
     }
     assert trip["stops"][0]["place_id"] == str(place)
     assert (await call("GET", f"/{trip['id']}")).json() == trip
+
+
+async def test_a_curated_place_brings_its_own_position_and_name(call, sandbox):
+    place = await sandbox.add_place("Falls", lat=6.9, lng=80.5)
+    # Whatever position the client sends for it.
+    for extra in ({}, ELLA):
+        created = await call(
+            "POST", json={"title": "T", "stops": [{"place_id": str(place), **extra}]}
+        )
+        stop = created.json()["stops"][0]
+        assert [stop[key] for key in ("lat", "lng", "label", "place_name")] == [
+            6.9,
+            80.5,
+            None,
+            "Falls",
+        ]
+
+
+async def test_an_unknown_place_without_a_position(call):
+    stops = [{"place_id": str(uuid.uuid4())}]
+    response = await call("POST", json={"title": "T", "stops": stops})
+    assert (response.status_code, response.json()["type"]) == (422, "unknown_place")
 
 
 async def test_trip_without_stops(call):
@@ -102,8 +123,8 @@ async def test_failed_stop_leaves_no_trip(call, sandbox, owner):
         {"title": "T", "stops": [{**COLOMBO, "label": ""}]},
         {"title": "T", "stops": [COLOMBO]},
         {"title": "T", "stops": [{"label": "Nowhere"}]},
-        {"title": "T", "stops": [{"google_place_id": "ChIJkandy00000", "lat": 7.0}]},
-        {"title": "T", "stops": [{**STOPS[0], "coords_source": "user"}]},
+        {"title": "T", "stops": [{**STOPS[0], "google_place_id": "ChIJkandy00000"}]},
+        {"title": "T", "stops": [{"place_id": str(uuid.uuid4()), "lat": 7.0}]},
         {"title": "T", "depart_at": "2027-01-05T08:00:00"},
         {"title": "T", "depart_at": "0001-01-01T00:00:00+05:30"},
         {"title": "T", "options": {"unknown": 1}},

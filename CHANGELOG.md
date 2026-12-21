@@ -13,17 +13,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Sign-in emails say that the code can also confirm an account deletion.
 - `api_usage` rows are deleted with the account instead of being kept without the user.
 - Sign-in emails of the local Supabase carry a 6-digit code instead of a link, and the app's address `serisara://auth` is an allowed redirect.
-- Stops of a trip: `label` is optional for stops with a place, `lat` and `lng` can be null, and `place_name` and `coords_source` are new.
+- Stops of a trip: `label` is optional for stops with a curated place, and `place_name` is new.
 
 ### Removed
 
 - **Breaking:** `POST /v1/routes/matrix`; `traffic` and `alternatives` in route requests; `id`, `label`, `static_duration_s`, `traffic_delay_s`, `traffic_segments`, `traffic_included` and the `maneuver` of a step in route responses; `session_token` and `maps_url` in place search; `language` when routing a trip. The same field in route requests is deprecated.
+- **Breaking:** `google_place_id` in the stops of a trip, with the columns and the daily job for positions from Google. A stop from the place search is saved with its name and position. The migration stops if such a stop is left.
 - `ROUTING_PROVIDER`, `RATE_LIMIT_*_PER_DAY`, `TRAFFIC_*` and `MATRIX_MAX_ELEMENTS`.
 - The table `trip_routes`. A trip's `route` stays in the API as a deprecated field and is always `null`.
-
-### Fixed
-
-- Positions that came from Google are deleted after 29 days. A trip with such a stop answers 409 until its place is chosen again.
 
 ### Added
 

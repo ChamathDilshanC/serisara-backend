@@ -295,8 +295,8 @@ Only `title` is required. At most 10 stops, origin and destination included. Tri
   "created_at": "2026-12-17T02:30:00Z",
   "updated_at": "2026-12-17T02:30:00Z",
   "stops": [
-    {"id": "<uuid>", "position": 0, "label": "Colombo", "place_name": null, "lat": 6.9271, "lng": 79.8612, "coords_source": "user", "google_place_id": null, "place_id": null, "dwell_minutes": 0},
-    {"id": "<uuid>", "position": 1, "label": "Kandy", "place_name": null, "lat": 7.2906, "lng": 80.6337, "coords_source": "user", "google_place_id": null, "place_id": null, "dwell_minutes": 60}
+    {"id": "<uuid>", "position": 0, "label": "Colombo", "place_name": null, "lat": 6.9271, "lng": 79.8612, "place_id": null, "dwell_minutes": 0},
+    {"id": "<uuid>", "position": 1, "label": "Kandy", "place_name": null, "lat": 7.2906, "lng": 80.6337, "place_id": null, "dwell_minutes": 60}
   ],
   "route": null
 }
@@ -304,18 +304,11 @@ Only `title` is required. At most 10 stops, origin and destination included. Tri
 
 | Stop field | Rule |
 | --- | --- |
-| `label` | Text typed by the user. Required unless the stop has a place ID. |
-| `lat`, `lng` | Required together, unless the stop has `google_place_id` or `place_id` |
-| `google_place_id` | Optional, and about to be removed. Do not send it: nothing returns such an ID any more. Send `label`, `lat` and `lng` |
+| `label` | Name of the stop, up to 200 characters. Required unless the stop has a `place_id` |
+| `lat`, `lng` | Required together, unless the stop has a `place_id` |
 | `place_id` | Optional UUID of a curated place. Its own position and name are then used |
 
-The response adds `place_name`, the current name of the curated place, and `coords_source`:
-
-| `coords_source` | Meaning |
-| --- | --- |
-| `user` | The user set the position |
-| `serisara` | Position of a curated place |
-| `google` | Position from Google. It is deleted after 29 days: `lat` and `lng` are then null, and the place must be chosen again |
+A place found through the map provider is saved with `label`, `lat` and `lng`, like any other point. The response adds `place_name`, the current name of the curated place.
 
 `route` is deprecated and always null. Request the route when it is needed.
 
@@ -329,7 +322,7 @@ Send any of `title`, `travel_mode`, `depart_at`, `options`, `is_public`. Absent 
 
 ### `PUT /v1/trips/{id}/stops`
 
-Replaces all stops with `{"stops": [...]}` in travel order. Stop IDs change. Sending a Google position back unchanged keeps the date on which it expires.
+Replaces all stops with `{"stops": [...]}` in travel order. Stop IDs change.
 
 ### `DELETE /v1/trips/{id}`
 
@@ -341,7 +334,7 @@ Has no body. Computes the route through the saved stops: the first is the origin
 
 The response is the same as for `/v1/routes/compute`. A `depart_at` in the past is treated as now.
 
-It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka, unknown options, or a stop whose position has expired.
+It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka, or unknown options.
 
 ## Offline packs
 

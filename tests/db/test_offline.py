@@ -78,6 +78,23 @@ async def test_bundle(api, sandbox, region, owner, storage):
     assert body["region"]["id"] == str(region)
     assert [item["name"] for item in body["places"]] == ["Inside"]
     base = "https://project.supabase.test/storage/v1/object/sign/place-photos"
+    # Only our own content: nothing else may end up in a file on a phone.
+    assert set(body["places"][0]) == {
+        "id",
+        "name",
+        "description",
+        "category",
+        "lat",
+        "lng",
+        "district",
+        "google_place_id",
+        "is_hidden_gem",
+        "visit_minutes",
+        "rating",
+        "reviews_count",
+        "photos",
+        "tips",
+    }
     assert body["places"][0]["photos"] == [
         {"url": f"{base}/{name}?token=t", "credit": "Photographer"} for name in ("a.jpg", "c.jpg")
     ]
