@@ -4,7 +4,7 @@ All levels are **Implemented**. The load test is run by hand, not in CI.
 
 | Level | Scope | Dependencies |
 | --- | --- | --- |
-| Unit | Ranking, keys, mapping, limits | None |
+| Unit | Arrival times, keys, mapping, limits | None |
 | API | Endpoints through the ASGI app | Providers mocked with `respx`, fake Redis |
 | Database | Constraints, row level security, functions, queries | Local Supabase in Docker |
 | Redis | Limiter scripts under concurrency, cache expiry | `compose.yaml` in Docker |
@@ -18,15 +18,17 @@ Account deletion is tested against the real tables, with Supabase Auth and Stora
 
 Redis tests run the real limiter scripts against Redis behind an Upstash-compatible proxy. The scripts start with a flag only Upstash accepts, so the local client removes that line (`UPSTASH_EMULATOR`). They need `TEST_UPSTASH_URL`. Behaviour on hosted Upstash itself is **not verified** yet.
 
-No test calls a paid API. The manual script below sends three real, billed requests to Google. It does nothing unless `GOOGLE_MAPS_SERVER_KEY` is set in the shell, CI never runs it, and it has **not been run** against Google yet.
+No test calls a real map API. The manual script below sends real requests to Geoapify and prints the results for a person to judge. It costs about 53 credits of the free 3,000 a day, or 3 with `--details-only`. It does nothing unless `GEOAPIFY_API_KEY` is set in the shell, and CI never runs it.
 
 ```bash
-uv run python -m scripts.smoke_google
+uv run python -m scripts.smoke_geoapify
 ```
+
+**Verified** on 2026-12-21 by the maintainer: searches and routes. The request for place details was added later and has **not been run** yet.
 
 ## Load test
 
-Uses the real application with the local Supabase and Redis; Google is replaced by a stub with a fixed delay. Start both local services first and create `.env` from the example.
+Uses the real application with the local Supabase and Redis; Geoapify is replaced by a stub with a fixed delay. Start both local services first and create `.env` from the example.
 
 ```bash
 docker exec -i supabase_db_serisara psql -U postgres < tests/load/places.sql   # 5,000 places

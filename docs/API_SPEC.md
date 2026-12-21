@@ -8,10 +8,9 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | --- | --- | --- | --- | --- |
 | GET | `/v1/health` | None | Liveness | Implemented |
 | GET | `/v1/health/ready` | None | Database and Redis readiness | Implemented |
-| POST | `/v1/routes/compute` | User | Ranked routes with traffic and ETAs | Implemented |
-| POST | `/v1/routes/matrix` | User | Travel times between points | Implemented |
-| GET | `/v1/places/autocomplete` | User | Suggestions for a typed query | Implemented |
-| GET | `/v1/places/{google_place_id}` | User | Place details | Implemented |
+| POST | `/v1/routes/compute` | User | The route through all stops, with ETAs | Implemented |
+| GET | `/v1/places/autocomplete` | User | Our own places and suggestions for a typed query | Implemented |
+| GET | `/v1/places/{provider_place_id}` | User | Place details | Implemented |
 | POST | `/v1/places/{id}/reviews` | User | Review a curated place | Implemented |
 | GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
 | GET | `/v1/discover/places/{id}` | Optional | One curated place with photos, tips and rating | Implemented |
@@ -75,15 +74,14 @@ Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem detail
 | 413 | `payload_too_large` | Body above 100 KB |
 | 422 | `validation_error` | Input breaks the schema or a rule |
 | 422 | `departure_in_past` | Departure is more than 5 minutes ago |
-| 422 | `matrix_too_large` | Too many origin-destination pairs |
 | 422 | `invalid_polyline` | The route line cannot be decoded |
 | 422 | `idempotency_key_reused` | The key belongs to another request body |
 | 422 | `invalid_code` | The code to delete the account is wrong, used or expired |
 | 422 | `unknown_place` | A stop refers to a curated place that does not exist |
-| 429 | `rate_limited` | Limit reached; see `Retry-After` |
+| 429 | `rate_limited` | Limit reached, or the user's credits for searches and routes of the day; see `Retry-After` |
 | 500 | `internal_error` | Unexpected failure; quote the request ID |
 | 502 | `provider_failed` | Map provider failed or timed out |
-| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `storage_unavailable`, `quota_exhausted` | A dependency is unavailable |
+| 503 | `auth_unavailable`, `database_unavailable`, `rate_limiter_unavailable`, `storage_unavailable`, `quota_exhausted` | A dependency is unavailable. `quota_exhausted`: the credits of the day are used up for everyone, see `Retry-After` |
 
 ### Rate limits
 
@@ -111,11 +109,12 @@ Send a new UUID as `Idempotency-Key` (8 to 128 visible ASCII characters) with `P
 - A failed request does not use up its key.
 - Never reuse a key for another trip, not even later: the key determines the trip's ID, so you would get the first trip back.
 
-### Google content
+### Map data
 
-Responses of `/v1/routes/*`, `/v1/places/autocomplete`, `/v1/places/{google_place_id}` and `/v1/trips/{id}/route` contain Google Maps content. They carry `Cache-Control: no-store`. Clients must not write them to disk, with two exceptions: place IDs, without a limit, and positions, for at most 30 days. The reasons are in [ADR 0002](ADR/0002-google-maps-terms-compliance.md).
+Suggestions, place details and routes come from [Geoapify](https://www.geoapify.com/), whose data is mainly from OpenStreetMap. Where an app shows them, it must also show "Powered by Geoapify" and "© OpenStreetMap contributors", both as links.
 
-`cached` in route responses is deprecated and always false.
+- These answers carry `Cache-Control: no-store`, because they show where somebody is or wants to go. Clients may keep what the user saves.
+- `cached` in route responses is true if the route was computed for an earlier request, at most 24 hours ago. `computed_at` tells when.
 
 ### Versioning
 
@@ -144,8 +143,6 @@ Coordinates are WGS 84 degrees within latitude 5.8 to 10.0 and longitude 79.4 to
   "stops": [{"lat": 7.2906, "lng": 80.6337, "dwell_minutes": 60}],
   "travel_mode": "DRIVE",
   "departure_time": "now",
-  "traffic": true,
-  "alternatives": true,
   "optimize_order": false,
   "avoid": {"tolls": false, "highways": false, "ferries": false},
   "include_steps": false,
@@ -157,103 +154,77 @@ Only `origin` and `destination` are required; the rest shows the defaults, excep
 
 | Field | Rule |
 | --- | --- |
-| `stops` | At most 10, with `dwell_minutes` from 0 to 10,080 |
+| `stops` | At most 8, so 10 points in total, with `dwell_minutes` from 0 to 10,080 |
 | `travel_mode` | `DRIVE`, `TWO_WHEELER`, `BICYCLE` or `WALK` |
 | `departure_time` | `"now"`, or a future ISO 8601 time with an offset |
-| `traffic` | Live traffic needs a motorised mode and a departure within 3 hours. Otherwise it is left out and `traffic_included` is false |
-| `alternatives` | Ignored if there are stops, because the provider offers none |
-| `optimize_order` | Needs at least 2 stops. Origin and destination stay fixed |
-| `avoid` | A preference, not a guarantee. Ignored for `BICYCLE` and `WALK` |
-| `language` | `en`, `si` or `ta`, for `steps` only. The provider may answer in another language |
+| `optimize_order` | Needs at least 2 stops. Origin and destination stay fixed. Costs more credits |
+| `avoid` | A preference, not a guarantee. `DRIVE` uses all three, `TWO_WHEELER` only `ferries`, the others none |
+| `language` | Deprecated, without effect. The provider writes `steps` in English only |
 
 ```json
 {
   "routes": [
     {
-      "id": "r0",
-      "label": "fastest",
       "distance_m": 291000,
       "duration_s": 25200,
-      "static_duration_s": 23400,
-      "traffic_delay_s": 1800,
       "polyline": "<encoded polyline, precision 5>",
-      "traffic_segments": [{"start": 0, "end": 118, "speed": "SLOW"}],
       "legs": [
-        {"distance_m": 121000, "duration_s": 12600, "static_duration_s": 11400, "eta": "2026-12-17T11:30:00+05:30", "steps": null},
-        {"distance_m": 170000, "duration_s": 12600, "static_duration_s": 12000, "eta": "2026-12-17T16:00:00+05:30", "steps": null}
+        {"distance_m": 121000, "duration_s": 12600, "eta": "2026-12-17T11:30:00+05:30", "steps": null},
+        {"distance_m": 170000, "duration_s": 12600, "eta": "2026-12-17T16:00:00+05:30", "steps": null}
       ],
       "stop_order": [0]
     }
   ],
-  "provider": "google",
-  "traffic_included": true,
+  "provider": "geoapify",
   "departure_time": "2026-12-17T02:30:00Z",
+  "cached": false,
   "computed_at": "2026-12-17T02:30:00Z"
 }
 ```
 
-There are one to three routes, the fastest first.
+`routes` always holds exactly one route.
 
-| Label | Meaning |
-| --- | --- |
-| `fastest` | Lowest duration. On a tie, the shorter route |
-| `shortcut` | The shortest other route, if at least 5 percent shorter than the fastest |
-| `less_traffic` | The other route with the smallest traffic delay, if smaller than the fastest route's |
-| `alternative` | Any other route |
-
-A route has one label. If the calmest route is also the shortcut, `less_traffic` is not given to a worse one.
-
-- `traffic_delay_s` is `duration_s` minus `static_duration_s`, never below 0.
+- **All times are estimates from typical speeds, without live traffic.** Say so where you show them.
 - `eta` is the arrival at the end of a leg in Asia/Colombo time: departure, plus the legs so far, plus `dwell_minutes` of earlier stops.
-- `duration_s` is driving time only and excludes stays.
+- `duration_s` is travel time only and excludes stays.
 - `stop_order` lists indexes into the request's `stops` in travel order; `legs` follow that order.
-- `traffic_segments` use indexes into the decoded polyline.
-
-### `POST /v1/routes/matrix`
-
-Takes 1 to 10 `origins` and `destinations`, plus `travel_mode`, `departure_time` and `traffic` (default false). Origins times destinations may be at most 25, because every pair is billed.
-
-```json
-{
-  "elements": [
-    {"origin_index": 0, "destination_index": 0, "reachable": true, "distance_m": 121000, "duration_s": 11400, "static_duration_s": 11400}
-  ],
-  "provider": "google",
-  "traffic_included": false,
-  "computed_at": "2026-12-17T02:30:00Z"
-}
-```
-
-If `reachable` is false, the three values are null.
+- Positions are rounded to 4 decimals (11 m) before the route is computed.
 
 ## Places
-
-Place data comes from Google and needs Google attribution where the app shows it without a Google map. See [Google content](#google-content) for what may be stored.
 
 ### `GET /v1/places/autocomplete`
 
 | Parameter | Rule |
 | --- | --- |
-| `q` | Required, 2 to 100 characters |
-| `lat`, `lng` | Optional, only together. Prefers places within 50 km |
-| `session_token` | Optional, up to 36 characters of `A-Z a-z 0-9 _ -` |
-| `language` | `en` (default), `si` or `ta` |
+| `q` | Required, 2 to 100 characters, in English, Sinhala or Tamil |
+| `lat`, `lng` | Optional, only together. Prefers places nearby |
+| `language` | `en` (default), `si` or `ta`. Language of the answer, not of `q` |
 
 ```json
-{"suggestions": [{"google_place_id": "ChIJ...", "main_text": "Ella Rock", "secondary_text": "Ella, Sri Lanka", "types": ["tourist_attraction"]}]}
+{
+  "own_places": [
+    {"id": "<uuid>", "name": "Temple of the Tooth", "category": "temple", "lat": 7.294, "lng": 80.641, "district": "Kandy"}
+  ],
+  "suggestions": [
+    {"provider_place_id": "51b81e85eb...", "main_text": "Ella Rock", "secondary_text": "Ella, Badulla District, Sri Lanka", "lat": 6.857, "lng": 81.047, "types": ["amenity"]}
+  ]
+}
 ```
 
-At most five suggestions, only in Sri Lanka. Create a UUID when the user starts typing, send it as `session_token` with every request of that search and with the details request that ends it, then discard it. Wait for a pause of about 300 ms between keystrokes.
+- `own_places` are curated places with a word that starts with `q` in their English, Sinhala or Tamil name. **Show them above `suggestions`.** `name` is in the requested language if we have it, otherwise in English. `id` works with `/v1/discover/places/{id}` and as `place_id` of a stop.
+- `suggestions` come from the map provider, only in Sri Lanka. Weak ones can be left out, see [suggestion quality](PERFORMANCE.md#suggestion-quality).
+- Each list has at most five entries. Both can be empty.
+- Every search that is not cached costs one credit. Wait for a pause of about 500 ms between keystrokes, and for at least 3 letters.
 
-### `GET /v1/places/{google_place_id}`
+### `GET /v1/places/{provider_place_id}`
 
-Takes `session_token` and `language` as above.
+Takes `language` as above. A suggestion already has a name and a position, so most apps need this only to open a place from its ID.
 
 ```json
-{"google_place_id": "ChIJ...", "name": "Ella Rock", "address": "Ella, Sri Lanka", "lat": 6.857, "lng": 81.047, "types": ["tourist_attraction"], "maps_url": "https://maps.google.com/?cid=1"}
+{"provider_place_id": "51b81e85eb...", "name": "Ella Rock", "address": "Ella Rock, Ella, Badulla District, Sri Lanka", "lat": 6.857, "lng": 81.047, "types": ["natural", "natural.mountain.peak"]}
 ```
 
-`google_place_id` can differ from the requested one if the place moved; store the returned value. `address` and `maps_url` can be null. Ratings, opening hours and photos are not included because they cost more per request.
+IDs have up to 1,000 letters, digits, `_` and `-`.
 
 ### `POST /v1/places/{id}/reviews`
 
@@ -305,7 +276,7 @@ Only the owner can use these endpoints, also for public trips. `is_public` lets 
   "is_public": false,
   "stops": [
     {"label": "Colombo", "lat": 6.9271, "lng": 79.8612},
-    {"lat": 7.2906, "lng": 80.6337, "google_place_id": "ChIJ...", "dwell_minutes": 60}
+    {"label": "Kandy", "lat": 7.2906, "lng": 80.6337, "dwell_minutes": 60}
   ]
 }
 ```
@@ -325,7 +296,7 @@ Only `title` is required. At most 10 stops, origin and destination included. Tri
   "updated_at": "2026-12-17T02:30:00Z",
   "stops": [
     {"id": "<uuid>", "position": 0, "label": "Colombo", "place_name": null, "lat": 6.9271, "lng": 79.8612, "coords_source": "user", "google_place_id": null, "place_id": null, "dwell_minutes": 0},
-    {"id": "<uuid>", "position": 1, "label": null, "place_name": null, "lat": 7.2906, "lng": 80.6337, "coords_source": "google", "google_place_id": "ChIJ...", "place_id": null, "dwell_minutes": 60}
+    {"id": "<uuid>", "position": 1, "label": "Kandy", "place_name": null, "lat": 7.2906, "lng": 80.6337, "coords_source": "user", "google_place_id": null, "place_id": null, "dwell_minutes": 60}
   ],
   "route": null
 }
@@ -333,9 +304,9 @@ Only `title` is required. At most 10 stops, origin and destination included. Tri
 
 | Stop field | Rule |
 | --- | --- |
-| `label` | Text typed by the user. Required unless the stop has a place ID. **Never send a name that came from Google** |
+| `label` | Text typed by the user. Required unless the stop has a place ID. |
 | `lat`, `lng` | Required together, unless the stop has `google_place_id` or `place_id` |
-| `google_place_id` | Optional. Send the position from the details request that returned it |
+| `google_place_id` | Optional, and about to be removed. Do not send it: nothing returns such an ID any more. Send `label`, `lat` and `lng` |
 | `place_id` | Optional UUID of a curated place. Its own position and name are then used |
 
 The response adds `place_name`, the current name of the curated place, and `coords_source`:
@@ -344,11 +315,9 @@ The response adds `place_name`, the current name of the curated place, and `coor
 | --- | --- |
 | `user` | The user set the position |
 | `serisara` | Position of a curated place |
-| `google` | Position from Google. It is deleted after 29 days: `lat` and `lng` are then null until the trip is routed again |
+| `google` | Position from Google. It is deleted after 29 days: `lat` and `lng` are then null, and the place must be chosen again |
 
-For a stop with only a `google_place_id` and no label, request the [place details](#get-v1placesgoogle_place_id) to show its name.
-
-`route` is deprecated and always null: Google's terms do not allow storing routes.
+`route` is deprecated and always null. Request the route when it is needed.
 
 ### `GET /v1/trips` and `GET /v1/trips/{id}`
 
@@ -368,15 +337,15 @@ Answers 204. The stops are deleted too.
 
 ### `POST /v1/trips/{id}/route`
 
-Has no body. Computes the route through the saved stops: the first is the origin, the last the destination. Stays at those two are ignored. The order is never changed and no alternatives are requested. Written steps are included, in the language of the `language` query parameter (default `en`).
+Has no body. Computes the route through the saved stops: the first is the origin, the last the destination. Stays at those two are ignored. The order is never changed. Written steps are included, in English.
 
-The response is the same as for `/v1/routes/compute`, with one route. It is not stored. Expired positions are looked up first, which takes one more request to Google per place. A `depart_at` in the past is treated as now.
+The response is the same as for `/v1/routes/compute`. A `depart_at` in the past is treated as now.
 
-It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka, unknown options, or a place that no longer exists on Google Maps.
+It answers 409 `trip_not_routable` if the trip has fewer than two stops, stops outside Sri Lanka, unknown options, or a stop whose position has expired.
 
 ## Offline packs
 
-A pack holds Serisara's own places, tips and photos of a region. It never contains map tiles, routes or other Google content, so an app may store it.
+A pack holds Serisara's own places, tips and photos of a region. It never contains map tiles, routes or places of the map provider.
 
 ### `GET /v1/offline/regions`
 

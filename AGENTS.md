@@ -31,7 +31,7 @@ Rules for working in `serisara-backend`. The canonical policy is the main reposi
 | `tests/` | `unit`, `api`, `db`, `redis`, `load` | |
 | `docs/ADR/` | Decisions that affect only this service | |
 
-Routers never call Google or write SQL. Services never raise HTTP exceptions; they raise typed errors from `app/core/errors.py`.
+Routers never call Geoapify or write SQL. Services never raise HTTP exceptions; they raise typed errors from `app/core/errors.py`.
 
 ## Python and FastAPI rules
 
@@ -46,11 +46,11 @@ Routers never call Google or write SQL. Services never raise HTTP exceptions; th
 
 ## Provider rules
 
-- Always send a strict field mask. Adding a field may move the request to a more expensive SKU; check and document it.
-- Record every successful billable call in `api_usage`.
-- Never call real Google APIs from tests or CI.
-- Never write content from Google to Redis, Postgres or logs. Only place IDs may be kept, and positions for 30 days; see [ADR 0002](docs/ADR/0002-google-maps-terms-compliance.md).
-- Cache our own data only with a documented key, lifetime and reason.
+- All calls go through `GeoapifyClient`, which checks the credit budget first and records the call in `api_usage`. Pass the right cost; a wrong one breaks the budget.
+- The key is part of the address. Never log an address, or the message of an HTTP error.
+- Never call the real Geoapify API from tests or CI.
+- Cache with a documented key, lifetime and reason. Geoapify allows storing its answers; see [ADR 0004](docs/ADR/0004-geoapify-for-places-and-routes.md).
+- Never use a Google Maps Platform API, SDK or key.
 
 ## Database rules
 

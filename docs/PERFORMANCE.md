@@ -12,14 +12,20 @@ Targets are goals. The measurements below come from one development machine, not
 
 ## Cache
 
-**Implemented** for Serisara's own data only. Google's terms forbid caching its routes, matrices, suggestions and place details, so each of those requests is computed fresh ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
+**Implemented** in Redis.
 
 | What | Key is built from | Lifetime | Setting |
 | --- | --- | --- | --- |
-| Nearby curated places | Point rounded to 4 decimals (11 m), radius, category | 10 min | `CACHE_TTL_NEARBY_S` |
+| Nearby curated places | Point rounded to 4 decimals (11 m), radius, category, sort | 10 min | `CACHE_TTL_NEARBY_S` |
+| Suggestions | Text in lower case, language, position rounded to 1 decimal (11 km) | 7 days | `CACHE_TTL_SUGGESTIONS_S` |
+| Place details | Place ID, language | 30 days | `CACHE_TTL_PLACE_DETAILS_S` |
+| Routes | All points rounded to 4 decimals, mode, best order, what to avoid | 24 h | `CACHE_TTL_ROUTES_S` |
 | Idempotency record of a new trip | Trip ID | 24 h | Fixed |
 
-- A lifetime of 0 turns the nearby cache off. Keys are hashed, so locations are not readable in them.
+- A cached answer costs no credits, and works when the credits of the day are used up.
+- Suggestions are stored with their confidence and filtered when read, so a new threshold applies at once.
+- The departure is not part of a route's key: arrival times are calculated for each request.
+- A lifetime of 0 turns a cache off. Keys are hashed, so locations are not readable in them.
 - An entry that no longer fits its model counts as a miss, so a deploy cannot break on old data.
 - Duplicate trips are prevented by the primary key, so retries are safe during a Redis outage too.
 - Trips are not cached: they are private, cheap to read and must be current. Offline packs are cached by the app through `ETag` and `Cache-Control`.
@@ -31,90 +37,70 @@ Targets are goals. The measurements below come from one development machine, not
 
 | Group | Signed in | Anonymous (per address) | When Redis is down |
 | --- | --- | --- | --- |
-| Routes | 30 per minute and 30 per day | Sign-in required | Refuse with 503 |
-| Autocomplete | 120 per minute and 150 per day | Sign-in required | Allow |
-| Place details | 60 per minute and 30 per day | Sign-in required | Allow |
+| Routes | 30 per minute | Sign-in required | Refuse with 503 |
+| Autocomplete | 120 per minute | Sign-in required | Refuse with 503, see below |
+| Place details | 60 per minute | Sign-in required | Refuse with 503, see below |
 | Discover | 120 per minute | 60 per minute | Allow |
 | Writes (trips, reviews) | 60 per minute | Sign-in required | Allow |
+| Geoapify credits | 150 per day, and 2,700 for everyone together | None | Refuse with 503 |
 | Deletion codes | 3 per hour | 3 per hour and email address, 10 per hour and IP address | Refuse with 503 |
 | Deletion tries | 5 per hour | 5 per hour and email address, 10 per hour and IP address | Refuse with 503 |
 | Everything except health | 2,000 per minute in total | Included | As its group |
 
-- The daily values are **Proposed** for the free version 1. How they were chosen is in [staying within the free usage](#staying-within-googles-free-usage).
-- Minute and hour limits are sliding windows. The daily and global limits are fixed windows; the day is a UTC day.
+- Credits are counted only for calls to Geoapify, not for cached answers. How the values were chosen is in [cost](#cost). Because they cannot be counted without Redis, every request that needs Geoapify is then refused.
+- Minute and hour limits are sliding windows. The credits and the global limit are fixed windows; the day is a UTC day.
 - The caller's own limits are checked before the global one, so one blocked caller cannot use up the shared budget.
 - The original design also listed anonymous limits for autocomplete and place details, but its endpoint table requires sign-in there. Sign-in wins, because these calls cost money.
-- The reason for the last column is in [ADR 0001](ADR/0001-redis-failure-behaviour.md).
+- The reasons for the last column are in [ADR 0001](ADR/0001-redis-failure-behaviour.md) and [ADR 0004](ADR/0004-geoapify-for-places-and-routes.md).
 
 ## Provider calls
 
 **Implemented.** Each attempt is limited to 6 seconds and a call to 9 seconds in total. Timeouts, connection errors and 5xx answers are retried once after 50 to 250 ms. Any 4xx answer, including 429, is final. Every attempt is logged as `provider.call` with operation, outcome and duration.
 
-## Cost controls
+## Cost
 
-**Implemented:**
+Geoapify's free plan has 3,000 credits a day and 5 requests per second, and needs no payment card, so it cannot cause a bill. Prices are from its [documentation](https://apidocs.geoapify.com/docs/routing/), read on 2026-12-21.
 
-- Strict field masks. Steps are requested only if asked for.
-- Live traffic only for departures within `TRAFFIC_WINDOW_HOURS` (3). The slower, more accurate traffic mode is used from `TRAFFIC_OPTIMAL_MIN_KM` (100 km, straight line).
-- Stop optimisation only on request and with at least 2 stops.
-- At most `MATRIX_MAX_ELEMENTS` (25) pairs per matrix.
-- Per-user caps and a usage record for every billable call.
-
-| Recorded SKU | When |
-| --- | --- |
-| `routes.compute_routes.essentials` | No traffic, no optimisation |
-| `routes.compute_routes.pro` | Live traffic or stop optimisation |
-| `routes.compute_routes.enterprise` | `TWO_WHEELER` |
-| `routes.compute_route_matrix.*` | Same tiers; units are origin-destination pairs |
-| `places.autocomplete` | Every autocomplete request. Google charges only those of searches that do not end in a details request |
-| `places.details.enterprise_atmosphere` | A details request with a session token. Google then charges nothing for the suggestions of that session, but bills this request in its highest tier, whatever the fields |
-| `places.details.pro` | A details request without a session token |
-| `places.details.essentials` | Looking up an expired position of a saved stop, position only |
-
-The names are this service's own. The tiers follow Google's documentation as read on 2026-12-17; check them against the first invoice.
-
-Without a cache, cost follows usage directly. What limits it, in order of effect:
-
-1. **Rate limits** per user, per day and in total. The daily ones are the most one account can spend.
-2. **Debounce** of about 300 ms in the app, so that typing a word is a few requests and not one per letter.
-3. **Session tokens:** the suggestions of a search that ends in a details request are free. The details request then costs more; see below.
-4. **Field masks**, so that a request stays in the cheapest tier that answers it.
-5. **Google's own daily quotas**, as the last barrier.
-
-Google quotas and budget alerts are set up by hand, see [deployment](DEPLOYMENT.md).
-
-### Staying within Google's free usage
-
-Version 1 is free and has no income, so the goal is a bill of zero while there are few users. The values are **Proposed**. Prices and free amounts are from Google's [price list](https://developers.google.com/maps/billing-and-pricing/pricing) and [session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing), read on 2026-12-17. Google grants the free amount per billing account and month; divided by 31 it gives a safe amount per day.
-
-| Call | Free per month | Free per day, all users | Price per 1,000 after that |
-| --- | --- | --- | --- |
-| Route with live traffic or optimised order | 5,000 | 161 | $10 |
-| Route without traffic | 10,000 | 322 | $5 |
-| Route by motorbike | 1,000 | 32 | $15 |
-| Autocomplete, search abandoned | 10,000 requests | 322 | $2.83 |
-| Autocomplete, search ends in details | No limit | No limit | $0 |
-| Details at the end of a search | 1,000 | 32 | $25 |
-| Details without a search | 5,000 | 161 | $17 |
-| Map in the app | No limit | No limit | $0 |
-
-| Limit per user and day | Value | Reason |
+| Call | Credits | `provider_sku` in `api_usage` |
 | --- | --- | --- |
-| `RATE_LIMIT_ROUTES_PER_DAY` | 30 | Enough to plan two or three trips with changes. Five people at the limit still fit into the free amount. The earlier value, 300, let one account use up a month in 17 days |
-| `RATE_LIMIT_AUTOCOMPLETE_PER_DAY` | 150 | About 25 searches with six requests each |
-| `RATE_LIMIT_PLACE_DETAILS_PER_DAY` | 30 | One per opened search result |
+| Search | 1 | `geoapify.autocomplete` |
+| Place details | 1 | `geoapify.place_details` |
+| Route | 1 per leg, plus 1 per feature to avoid | `geoapify.routing` |
+| Route with the best order of *n* stops in between | As above, plus *n* × *n* | `geoapify.routing` |
 
-- With three routes and one opened search result per person and day, routes are free for about 50 active users a day, and search for about 30.
-- Limits per user stop one account, not many accounts together. Only Google's quotas per day do that. The values to set are in [deployment](DEPLOYMENT.md#setup-by-hand).
-- **Open Question:** whether the details request should drop the session token. Then each suggestion request is billed, but the details request falls into the tier with 5,000 free calls. With six requests per search, that is about 50 free searches a day instead of 32. Decide with real numbers from `api_usage`.
+`units` holds the credits. A route with 8 stops in the best order costs 73 credits with nothing to avoid; without the best order it costs 9.
+
+**Implemented** controls, in order of effect:
+
+1. **The budget:** 150 credits per user and day, and 2,700 for everyone. It is checked before each call. The remaining 300 are for what it does not count: one more credit per full 500 km of a route, a retry that Geoapify charges for, and calls made outside this service.
+2. **The caches.**
+3. **Best order only on request** and with at least 2 stops.
+4. **Our own places** need no credits, but a search always asks both sources.
+
+With 20 searches and three routes with two stops per person and day, 2,700 credits are enough for about 90 active users a day, not counting cached answers. The values are **Proposed**; adjust them with real numbers from `api_usage`.
+
+- A refused call still counts, so an expensive one can end the day a little early.
+- Geoapify's limit of 5 requests per second is not enforced here. More at the same moment get a 503 `quota_exhausted`.
+
+### Suggestion quality
+
+Geoapify gives each suggestion a confidence from 0 to 1. `SUGGESTION_MIN_CONFIDENCE` and `SUGGESTION_MIN_CONFIDENCE_SINHALA` leave out what is below. The second one is for searches with Sinhala letters, whatever the language of the app. Both are 0 (off) until the maintainer has chosen them (**Open Question**).
+
+Measured on 2026-12-21 with 32 searches; "wrong" means farther than 5 km from the expected place:
+
+| Search in | Right results | Wrong results |
+| --- | --- | --- |
+| Sinhala | 1 (2 results) | 54 results: 20 at 0.95, one at 0.598, 9 at 0.5, 24 at 0 |
+| English | Mostly 1; also 0.9, 0.81, 0.667, 0.5, and one at 0 | 7 results, all at 1: other places with that name |
+| Tamil | 1 (14 results) | 3 results, all at 1: other places with that name |
 
 Usage rows are written to `api_usage` in one batch after the response has been sent, so they add no latency (**Implemented**). If the write fails, the log line keeps the SKUs.
 
 ## Measurements
 
-> These runs are from before the route and place caches were removed. Routing and autocomplete now always take the provider's time, 300 ms in this stub. The other rows still apply.
+> These runs are from before Geoapify. Routes and suggestions were cached then, as they are again now, with other lifetimes. The search in our own places is newer than these runs and **not measured**.
 
-**Verified** on 2026-12-17 with the [load test](TESTING_STRATEGY.md#load-test): Windows 11 laptop, one Uvicorn process, Supabase and Redis in Docker, 5,000 generated places, 20 virtual users for 75 seconds. Google is a stub that answers after 300 ms. Two runs each, no failed request in any of them.
+**Verified** on 2026-12-17 with the [load test](TESTING_STRATEGY.md#load-test): Windows 11 laptop, one Uvicorn process, Supabase and Redis in Docker, 5,000 generated places, 20 virtual users for 75 seconds. The map provider is a stub that answers after 300 ms. Two runs each, no failed request in any of them.
 
 These numbers compare versions of the code on the same machine. They do **not** predict production: there is no network distance, cold start or second instance, and k6, the databases and the service share one laptop.
 
@@ -165,8 +151,8 @@ Importing the application with production dependencies took a median of 1.7 and 
 
 | Field | Meaning |
 | --- | --- |
-| `cache_hits`, `cache_misses` | Lookups of nearby places and idempotency records. Redis outages count as misses |
-| `provider_calls`, `provider_ms` | Google requests including retries, and their total time |
+| `cache_hits`, `cache_misses` | Lookups in all caches above. Redis outages count as misses |
+| `provider_calls`, `provider_ms` | Geoapify requests including retries, and their total time |
 | `rate_limited` | 1 if a limit refused the request |
 
 `provider.call` and `rate_limit.rejected` give the details per call.

@@ -13,7 +13,7 @@ Keep `SUPABASE_URL=http://127.0.0.1:55321`, although the phone uses another addr
 | Value | Where it comes from |
 | --- | --- |
 | `SUPABASE_SERVICE_ROLE_KEY` | `npx supabase status` |
-| `GOOGLE_MAPS_SERVER_KEY` | A real key is needed only for Google search and routes. **Those calls count towards your bill**: first set the quotas from [deployment](DEPLOYMENT.md#setup-by-hand), step 4. With a placeholder, these two functions report an error and everything else works |
+| `GEOAPIFY_API_KEY` | A real key is needed only for place search and routes. The free plan cannot cause a bill; see [deployment](DEPLOYMENT.md#setup-by-hand), step 4. With a placeholder, these two functions report an error and everything else works |
 
 ## 2. Start everything
 

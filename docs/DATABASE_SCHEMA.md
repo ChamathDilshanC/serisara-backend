@@ -16,7 +16,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | --- | --- | --- |
 | `profiles` | `id` (the auth user), `display_name`, `avatar_url`, `locale`, timestamps | Created by a trigger on sign-up; `locale` is `en`, `si` or `ta` |
 | `categories` | `id`, `slug`, `name_en`, `name_si`, `name_ta`, `icon` | Unique slug; all three languages required |
-| `places` | `id`, `name`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `status` is `draft` or `published`; unique Google ID |
+| `places` | `id`, `name`, `name_si`, `name_ta`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `name` is in English, the other two are optional; `status` is `draft` or `published`; unique Google ID |
 | `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `created_at` | Files live in the `place-photos` bucket |
 | `place_tips` | `id`, `place_id`, `user_id`, `body`, `lang`, `upvotes`, `created_at` | Authors cannot set `upvotes` |
 | `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
@@ -26,7 +26,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | `offline_regions` | `id`, `name`, `bbox`, `places_count`, `version`, `status`, `updated_at` | Draft or published |
 | `api_usage` | `id`, `user_id`, `endpoint`, `provider_sku`, `units`, `created_at` | Deleted with the account, not kept without the user |
 
-No table holds Google content except place IDs and the positions described next. The table `trip_routes` existed until migration `20261217140000` and was dropped, because Google's terms do not allow storing routes ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
+Place search and routes no longer come from Google. Only place IDs and the positions described next are left, until a later migration removes them from stops. The table `trip_routes` existed until migration `20261217140000` and was dropped, because Google's terms do not allow storing routes ([ADR 0002](ADR/0002-google-maps-terms-compliance.md)).
 
 ### Positions from Google
 
@@ -47,7 +47,7 @@ order by start_time desc limit 5;
 
 **Ten stops per trip** follows from two constraints, the position range and its uniqueness, so concurrent requests cannot exceed it. The unique constraint is deferrable, so a transaction can swap positions after `set constraints ... deferred`.
 
-**Additions to the original design:** `units` in `api_usage` (a matrix is billed per pair), `status` in `offline_regions` (needed by its policy), and `created_at` or `updated_at` where ordering or syncing needs it.
+**Additions to the original design:** `units` in `api_usage` (the credits of a call), `status` in `offline_regions` (needed by its policy), and `created_at` or `updated_at` where ordering or syncing needs it.
 
 ## Indexes
 
@@ -55,7 +55,7 @@ order by start_time desc limit 5;
 | --- | --- |
 | `places_location_idx` (GiST), `trip_stops_location_idx` (GiST) | Distance queries |
 | `places_category_status_idx` | Category filter |
-| `places_name_trgm_idx` (GIN, trigram) | Fuzzy name search (not used by an endpoint yet) |
+| `places_name_trgm_idx` (GIN, trigram) | Fuzzy name search (not used by an endpoint; the search in our own places reads all published names, which are few) |
 | `trips_user_updated_idx` (`user_id, updated_at desc, id desc`) | Trip list with a stable cursor |
 | `trip_stops_position_unique` (`trip_id, position`) | Ordered stops |
 | `reviews_place_created_idx`, `place_tips_place_idx`, `place_photos_place_idx` | Content of a place |
@@ -136,6 +136,12 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres uv run
 ## Rollback
 
 Supabase migrations only go forward. To undo one, put the SQL below in a **new** migration. Roll back in reverse order. These statements **delete data**, so restore from a backup instead if the tables hold anything of value. They were run on a local database on 2026-12-17.
+
+**`20261221120000_place_names`**: the names are lost, so export them first.
+
+```sql
+alter table public.places drop column name_si, drop column name_ta;
+```
 
 **`20261217160000_place_details`**: then repeat the function and its grants from the two older migrations.
 

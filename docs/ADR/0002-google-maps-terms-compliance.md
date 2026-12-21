@@ -1,6 +1,6 @@
 # 0002: Store no Google Maps content
 
-**Status:** Accepted, implemented. Supersedes the caching of routes, matrices, autocomplete and place details, and the saved route of a trip. Answers OQ-003 of the main PRD.
+**Status:** Superseded by [ADR 0004](0004-geoapify-for-places-and-routes.md), because this service no longer calls Google. Only the rules for stored positions (3, 4 and 6) still apply, to stops saved earlier. This ADR itself superseded the caching of routes, matrices, autocomplete and place details, and the saved route of a trip. Answers OQ-003 of the main PRD.
 
 ## Context
 
