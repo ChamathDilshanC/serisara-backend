@@ -50,6 +50,7 @@ class Group(StrEnum):
     AUTOCOMPLETE = "autocomplete"
     PLACE_DETAILS = "place-details"
     DISCOVER = "discover"
+    EXPLORE = "explore"
     WEATHER = "weather"
     WEATHER_SUMMARIES = "weather-summaries"
     WRITES = "writes"
@@ -59,7 +60,7 @@ class Group(StrEnum):
 
 
 # Every other group requires sign-in.
-_OPEN_TO_GUESTS = frozenset({Group.DISCOVER, Group.WEATHER, Group.WEATHER_SUMMARIES})
+_OPEN_TO_GUESTS = frozenset({Group.DISCOVER, Group.EXPLORE, Group.WEATHER, Group.WEATHER_SUMMARIES})
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +113,7 @@ class RateLimiter:
                 (per_minute("discover", settings.rate_limit_discover_per_minute),),
                 (per_minute("discover", settings.rate_limit_discover_anonymous_per_minute),),
             ),
+            Group.EXPLORE: for_everyone("explore", settings.rate_limit_explore_per_minute),
             Group.WEATHER: for_everyone("weather", settings.rate_limit_weather_per_minute),
             Group.WEATHER_SUMMARIES: for_everyone(
                 "weather-summaries", settings.rate_limit_weather_summaries_per_minute
@@ -314,7 +316,7 @@ def client_ip(request: Request, *, behind_vercel: bool) -> str:
 def rate_limit(group: Group) -> Callable[..., Awaitable[None]]:
     """Create the dependency that limits an endpoint.
 
-    Only discovery and weather are open to anonymous callers. Every other group requires
+    Only discovery, explore and weather are open to anonymous callers. Every other group requires
     sign-in first, so a missing token is answered with 401 and not with a limit.
     """
 

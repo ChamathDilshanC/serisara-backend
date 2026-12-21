@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- `GET /v1/explore`: places to visit around a point, our own first, then those of Geoapify without duplicates. Three new categories: attraction, nature and heritage. See [ADR 0006](docs/ADR/0006-explore-places-around-a-point.md).
 - `GET /v1/weather` and `POST /v1/weather/summaries`: forecasts of MET Norway for a point or for the stops of a trip, open to guests. They need `MET_NORWAY_CONTACT`. See [ADR 0005](docs/ADR/0005-met-norway-for-weather.md).
 - `scripts/smoke_explore.py`: real requests, run by hand, that show what Geoapify Places and MET Norway return for Sri Lanka.
 - Search in our own places by their English, Sinhala and Tamil names and by aliases. Autocomplete returns them as `own_places`, to be shown above the other suggestions.

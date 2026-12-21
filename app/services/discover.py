@@ -6,11 +6,12 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import json
 import uuid
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 import asyncpg
@@ -31,8 +32,16 @@ from app.schemas.places import (
     ReviewInput,
     RoutePlace,
 )
+from app.services.same_place import Entry, entry
 
 _PHOTO_PATH = "/storage/v1/object/public/place-photos/"
+
+
+class OwnPlace(NamedTuple):
+    """A curated place, and what is needed to recognise it in another source."""
+
+    place: NearbyPlace
+    entry: Entry
 
 
 class DiscoverService:
@@ -75,6 +84,22 @@ class DiscoverService:
         result = NearbyResponse(places=[NearbyPlace(**self._fields(row)) for row in rows])
         await self._cache.set(key, result, self._ttl_s)
         return result
+
+    async def own_places(
+        self, lat: float, lng: float, radius_m: int, category: str | None, language: str
+    ) -> list[OwnPlace]:
+        """Return published places around a point, the nearest first, named in a language."""
+        async with self._db.transaction(readonly=True) as connection:
+            rows = await queries.fetch_own_places(
+                connection, lat, lng, radius_m, category, language
+            )
+        places = []
+        for row in rows:
+            fields = self._fields(row)
+            names = fields.pop("all_names")
+            place = NearbyPlace.model_validate(fields)
+            places.append(OwnPlace(place, entry(place.lat, place.lng, names)))
+        return places
 
     async def place(self, place_id: uuid.UUID) -> CuratedPlaceDetails:
         """Return one published place with photos, tips and rating.
@@ -130,7 +155,7 @@ class DiscoverService:
             raise NotFoundError("This place does not exist.", code="place_not_found")
         return Review(**row)
 
-    def _fields(self, row: asyncpg.Record) -> dict[str, object]:
+    def _fields(self, row: asyncpg.Record) -> dict[str, Any]:
         fields = dict(row)
         path = fields.pop("photo_path")
         fields["photo_url"] = self._photo_url(path) if path else None

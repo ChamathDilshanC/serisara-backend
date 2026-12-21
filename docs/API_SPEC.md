@@ -15,6 +15,7 @@ Base path `/v1`. JSON in and out. The running service publishes OpenAPI at `/ope
 | GET | `/v1/discover/nearby` | Optional | Published places near a point | Implemented |
 | GET | `/v1/discover/places/{id}` | Optional | One curated place with photos, tips and rating | Implemented |
 | GET | `/v1/discover/along-route` | Optional | Hidden gems along a route line | Implemented |
+| GET | `/v1/explore` | Optional | Places to visit around a point, ours and the provider's | Implemented |
 | GET | `/v1/weather` | Optional | Weather at a point: now, 24 hours, 7 days | Implemented |
 | POST | `/v1/weather/summaries` | Optional | Short forecasts for up to 20 points and times | Implemented |
 | GET | `/v1/trips` | User | My trips, paginated | Implemented |
@@ -113,7 +114,7 @@ Send a new UUID as `Idempotency-Key` (8 to 128 visible ASCII characters) with `P
 
 ### Map data
 
-Suggestions, place details and routes come from [Geoapify](https://www.geoapify.com/), whose data is mainly from OpenStreetMap. Where an app shows them, it must also show "Powered by Geoapify" and "© OpenStreetMap contributors", both as links.
+Suggestions, place details, places to explore and routes come from [Geoapify](https://www.geoapify.com/), whose data is mainly from OpenStreetMap. Where an app shows them, it must also show "Powered by Geoapify" and "© OpenStreetMap contributors", both as links.
 
 - These answers carry `Cache-Control: no-store`, because they show where somebody is or wants to go. Clients may keep what the user saves.
 - `cached` in route responses is true if the route was computed for an earlier request, at most 24 hours ago. `computed_at` tells when.
@@ -266,6 +267,37 @@ Here `{id}` is the UUID of a curated place. The answer has the fields of a nearb
 Needs `polyline`, the URL-encoded line of a route (precision 5, at most 8,000 characters). Simplify longer lines first. Optional: `buffer_m` from 100 to 20,000 (default 2,000).
 
 Returns hidden gems in the order the route passes them, with the fields of a nearby place except `visit_minutes`, `rating` and `reviews_count`, plus `route_fraction` from 0 (start) to 1 (end). If more than 50 match, the closest 50 are returned.
+
+## Explore
+
+### `GET /v1/explore`
+
+Places to visit around a point. Works without sign-in, but then with our own places only. Why it is built this way is in [ADR 0006](ADR/0006-explore-places-around-a-point.md).
+
+| Parameter | Rule |
+| --- | --- |
+| `lat`, `lng` | Required |
+| `radius_km` | 5, 10 (default), 25 or 50 |
+| `category` | `attraction`, `nature`, `waterfall`, `beach`, `temple`, `heritage`, `viewpoint` or `hike`. Without it, all kinds |
+| `language` | `en` (default), `si` or `ta`. Language of the names |
+
+```json
+{
+  "own_places": [
+    {"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}
+  ],
+  "places": [
+    {"provider_place_id": "51b81e85eb...", "name": "Ella Rock", "category": "hike", "lat": 6.857, "lng": 81.047, "distance_m": 1446, "is_known": true}
+  ],
+  "provider_status": "ok"
+}
+```
+
+- **Show `own_places` first.** They have the fields of a nearby place, and there are at most 50.
+- `places` come from the map provider, at most 100, without those we have ourselves. A search for all kinds leaves out its temples; ask for `temple` to get the nearest ones.
+- Both lists are sorted by `distance_m`, a straight line. `is_known` means an entry in Wikipedia, Wikidata or a heritage list.
+- `provider_status` is `ok`, `sign_in_required`, `limit_reached` (the credits of the day are used up) or `unavailable`. The status code is 200 in all four cases.
+- A search that is not cached costs 3 credits for 5 or 10 km, 4 for 25 km and 6 for 50 km.
 
 ## Weather
 

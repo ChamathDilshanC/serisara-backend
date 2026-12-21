@@ -20,6 +20,7 @@ BASE_URL = "https://api.geoapify.com"
 AUTOCOMPLETE_URL = f"{BASE_URL}/v1/geocode/autocomplete"
 DETAILS_URL = f"{BASE_URL}/v2/place-details"
 ROUTING_URL = f"{BASE_URL}/v1/routing"
+PLACES_URL = f"{BASE_URL}/v2/places"
 
 COLOMBO = {"lat": 6.9271, "lng": 79.8612}
 KANDY = {"lat": 7.2906, "lng": 80.6337}
@@ -122,3 +123,23 @@ PLACE = {
         }
     ],
 }
+
+
+def found(name: Any, lat: float, lng: float, *categories: str, raw: Any = None) -> dict[str, Any]:
+    """Build one place of the Places API. A name can be a number or missing."""
+    properties = {
+        "place_id": f"id-{name}",
+        "country": "Sri Lanka",
+        "lat": lat,
+        "lon": lng,
+        "formatted": f"{name}, Sri Lanka",
+        "categories": ["tourism", *(categories or ("tourism.attraction",))],
+        "datasource": {"sourcename": "openstreetmap", "raw": {"osm_id": 1, **(raw or {})}},
+        **({} if name is None else {"name": name}),
+    }
+    return {"type": "Feature", "properties": properties, "geometry": {"type": "Point"}}
+
+
+def places_answer(*places: dict[str, Any]) -> httpx.Response:
+    """Build an answer of the Places API."""
+    return httpx.Response(200, json={"type": "FeatureCollection", "features": list(places)})
