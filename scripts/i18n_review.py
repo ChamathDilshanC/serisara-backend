@@ -11,7 +11,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import csv
@@ -40,7 +40,11 @@ COLUMNS = (
 TRANSLATIONS = {"si": "sinhala", "ta": "tamil"}
 
 _CATEGORY_LENGTH = 80
+_PLACE_LENGTH = 120
+# The first group is the last part of the key; then come the names in English, Sinhala, Tamil.
 _CATEGORY = re.compile(r"^  \('([a-z-]+)', '([^']+)', '([^']+)', '([^']+)', '[a-z]+'\)", re.M)
+_PLACE = re.compile(r"^    \('[0-9-]+(\d{3})', '([^']+)', '([^']+)', '([^']+)', '[a-z]+', ", re.M)
+_SEED_NAMES = {"category": _CATEGORY, "place": _PLACE}
 _MARKER = re.compile(r"(#+ |- )?(.*)")
 # What a translation must keep: placeholders, the targets of links, and bold marks.
 _FIXED = re.compile(r"<[A-Z_]+>|\]\([^)]+\)|\*\*")
@@ -79,24 +83,25 @@ def change_document(name: str, language: str, change: Change) -> tuple[Path, str
     return path, "\n".join(lines) + "\n"
 
 
-def change_categories(_: str, language: str, change: Change) -> tuple[Path, str]:
-    """Run ``change`` over the category names of the seed file."""
+def change_seed(name: str, language: str, change: Change) -> tuple[Path, str]:
+    """Run ``change`` over the names of the categories or the sample places in the seed file."""
     path = ROOT / "supabase" / "seed.sql"
     group = {"en": 2, "si": 3, "ta": 4}[language]
 
     def rewrite(found: re.Match[str]) -> str:
         start, end = (position - found.start() for position in found.span(group))
-        text = change(f"category.{found[1]}", found[group])
+        text = change(f"{name}.{found[1]}", found[group])
         return found[0][:start] + text + found[0][end:]
 
-    return path, _CATEGORY.sub(rewrite, path.read_text(encoding="utf-8"))
+    return path, _SEED_NAMES[name].sub(rewrite, path.read_text(encoding="utf-8"))
 
 
 # Function, name, screen, context, and the maximum length if there is one.
 _SOURCES: tuple[
     tuple[Callable[[str, str, Change], tuple[Path, str]], str, str, str, int | None], ...
 ] = (
-    (change_categories, "", "Home, filters, place", "Kind of a place", _CATEGORY_LENGTH),
+    (change_seed, "category", "Home, filters, place", "Kind of a place", _CATEGORY_LENGTH),
+    (change_seed, "place", "Search, place", "Name of a sample place, also searched", _PLACE_LENGTH),
     (change_page, "account_deletion", "Web page: delete account", "Text of the page", None),
     (change_page, "legal", "Web pages: terms, privacy", "Note at the top, links below", None),
     (change_document, "terms", "Web page: Terms of Use", "Legal text. Keep the meaning", None),
@@ -170,7 +175,7 @@ def _problems_of(row: dict[str, str], text: str) -> Iterator[str]:
         yield "must be one line"
     if row["max_length"] and len(text) > int(row["max_length"]):
         yield f"{len(text)} characters, but only {row['max_length']} fit"
-    if row["key"].startswith("category.") and "'" in text:
+    if row["key"].startswith(("category.", "place.")) and "'" in text:
         yield "must not contain the sign '"
     if row["key"].startswith("legal.") and "|" in text:
         yield "must not contain the sign |"

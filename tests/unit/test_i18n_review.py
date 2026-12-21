@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-21
 """
 
 import csv
@@ -71,6 +71,7 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
         copy,
         {
             "category.beach": {"sinhala_suggested": " වෙරළ තීරය "},
+            "place.002": {"sinhala_suggested": "ඇල්ල ගල"},
             "web.legal.other_terms": {"tamil_suggested": "விதிமுறைகள்"},
             "legal.privacy.001": {"sinhala_suggested": "පෞද්ගලිකත්වය"},
             "legal.privacy.018.1": {"tamil_suggested": "மின்னஞ்சல்"},
@@ -80,7 +81,9 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
         },
     )
     assert i18n_review.main(["import", path]) is None
-    assert "('beach', 'Beach', 'වෙරළ තීරය', 'கடற்கரை'," in (copy / FILES[-1]).read_text("utf-8")
+    seed = (copy / FILES[-1]).read_text("utf-8")
+    assert "('beach', 'Beach', 'වෙරළ තීරය', 'கடற்கரை'," in seed
+    assert "'Ella Rock', 'ඇල්ල ගල', 'எல்லா பாறை', 'hike'," in seed
     page = json.loads((copy / "app/api/pages/legal.json").read_text("utf-8"))
     assert page["ta"]["other_terms"] == "விதிமுறைகள்"
     assert (copy / "legal/privacy.si.md").read_text("utf-8").startswith("# පෞද්ගලිකත්වය\n")
@@ -99,6 +102,8 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
         ("legal.terms.015", "[නියම](https://example.com/)", "placeholders, link addresses"),
         ("category.beach", "අ" * 81, "only 80 fit"),
         ("category.beach", "it's", "must not contain the sign '"),
+        ("place.002", "it's", "must not contain the sign '"),
+        ("place.002", "අ" * 121, "only 120 fit"),
         ("legal.privacy.018.1", "a | b", "must not contain the sign |"),
         ("web.legal.other_terms", "a\nb", "must be one line"),
     ],
