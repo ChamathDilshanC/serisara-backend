@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - Suggestions, place details and routes are cached for 7 days, 30 days and 24 hours. `cached` in route responses is in use again.
 - Place search answers 503 while Redis is down, as routes already did, because its cost cannot be limited then.
 - People who sign in with an email code for the first time get a welcome email with their code. Email confirmations are on for this; the hosted project needs "Confirm email" turned on and the new template, see [DEPLOYMENT.md](docs/DEPLOYMENT.md#setup-by-hand).
+- The terms of use and the privacy policy describe Geoapify and OpenStreetMap instead of Google as the source of places and routes, the caches, and what Google Maps and Waze receive when a route is opened there.
 - Sign-in emails say that the code can also confirm an account deletion.
 - `api_usage` rows are deleted with the account instead of being kept without the user.
 - Sign-in emails of the local Supabase carry a 6-digit code instead of a link, and the app's address `serisara://auth` is an allowed redirect.

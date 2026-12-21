@@ -75,7 +75,7 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
             "web.legal.other_terms": {"tamil_suggested": "விதிமுறைகள்"},
             "legal.privacy.001": {"sinhala_suggested": "පෞද්ගලිකත්වය"},
             "legal.privacy.018.1": {"tamil_suggested": "மின்னஞ்சல்"},
-            "legal.terms.015": {
+            "legal.terms.017": {
                 "sinhala_suggested": "[නියම](https://maps.google.com/help/terms_maps/)"
             },
         },
@@ -99,7 +99,7 @@ def test_suggestions_reach_every_kind_of_file(copy: Path) -> None:
     ("key", "text", "reason"),
     [
         ("legal.terms.003", "දිනය", "placeholders, link addresses"),
-        ("legal.terms.015", "[නියම](https://example.com/)", "placeholders, link addresses"),
+        ("legal.terms.017", "[නියම](https://example.com/)", "placeholders, link addresses"),
         ("category.beach", "අ" * 81, "only 80 fit"),
         ("category.beach", "it's", "must not contain the sign '"),
         ("place.002", "it's", "must not contain the sign '"),

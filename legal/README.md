@@ -1,6 +1,6 @@
 # Terms of use and privacy policy
 
-**These are drafts. They were not written or checked by a lawyer.** They describe what the code did on 2026-12-17.
+**These are drafts. They were not written or checked by a lawyer.** They describe what the code does on 2026-12-21, together with the mobile app's branch `feat/geoapify-places`.
 
 | Page | Source | Address |
 | --- | --- | --- |
@@ -31,6 +31,6 @@
 
 ## When something changes
 
-The privacy policy must be changed **before** the code does one of these: setting a key for Sentry or PostHog, sending push notifications, offering reviews or tips in the app, storing new data, using a new service. Change all three languages. A test compares their structure and links.
+The privacy policy must be changed **before** the code does one of these: setting a key for Sentry or PostHog, sending push notifications, offering reviews or tips in the app, storing new data, using a new service, or changing the cache lifetimes of the map provider's answers. Change all three languages. A test compares their structure and links.
 
 `details.json` is public. Do not put anything secret into it.

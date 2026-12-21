@@ -8,16 +8,18 @@ Serisara is a travel guide and trip planner for Sri Lanka. <LEGAL_NAME> in <COUN
 
 Serisara is free. It shows no advertising and sells nothing.
 
-## 2. Google Maps
+## 2. Maps and routes
 
-Serisara includes features and content from Google Maps, such as maps, place search, routes, travel times and traffic. Your use of them is subject to the current versions of:
+Place search and routes come from [Geoapify](https://www.geoapify.com/). Their data comes mostly from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and is available under the Open Database License. Travel times are estimates without live traffic.
+
+You can open a route in Google Maps or Waze. Both are services of Google, not of ours, and these apply there:
 
 - the [Google Maps/Google Earth Additional Terms of Service](https://maps.google.com/help/terms_maps/)
 - the [Google Privacy Policy](https://policies.google.com/privacy)
 
 ## 3. Your account
 
-You can look around without an account. Google search, routes, offline guides and saving need one. You sign in with a code that we send to your email address, or with Google.
+You can look around without an account. Place search, routes, offline guides and saving need one. You sign in with a code that we send to your email address, or with Google.
 
 - Use an email address that belongs to you, and do not share your codes.
 - Tell us if somebody else uses your account.
@@ -25,7 +27,7 @@ You can look around without an account. Google search, routes, offline guides an
 
 ## 4. Travel with care
 
-Routes, travel times, distances, traffic and descriptions of places are help for planning. They can be wrong, incomplete or out of date. Roads, opening hours, entrance rules, weather and safety change.
+Routes, travel times, distances and descriptions of places are help for planning. They can be wrong, incomplete or out of date. Roads, opening hours, entrance rules, weather and safety change.
 
 - Follow the law, road signs and the instructions of the authorities. They always come before the app.
 - Do not use the app while you are driving.
@@ -40,10 +42,10 @@ Only add what is true, your own, and legal. We may remove content that breaks th
 
 ## 6. Fair use
 
-Map services cost us money, so there are daily limits for each account. Please do not:
+The map service gives us a limited number of requests a day, so there are daily limits for each account. Please do not:
 
 - go around the limits, or use Serisara through automatic programs
-- copy or collect the content of Serisara or Google Maps in bulk
+- copy or collect the content or the map data of Serisara in bulk
 - attack, overload or test the security of the service without our permission
 - use Serisara for anything illegal or to harm other people
 
