@@ -44,6 +44,8 @@ _PLACE_LENGTH = 120
 # The first group is the last part of the key; then come the names in English, Sinhala, Tamil.
 _CATEGORY = re.compile(r"^  \('([a-z-]+)', '([^']+)', '([^']+)', '([^']+)', '[a-z]+'\)", re.M)
 _PLACE = re.compile(r"^    \('[0-9-]+(\d{3})', '([^']+)', '([^']+)', '([^']+)', '[a-z]+', ", re.M)
+# Shown to the reviewer in the last column, by source.
+_NOTES = {"place": "needs Tamil review"}
 _SEED_NAMES = {"category": _CATEGORY, "place": _PLACE}
 _MARKER = re.compile(r"(#+ |- )?(.*)")
 # What a translation must keep: placeholders, the targets of links, and bold marks.
@@ -126,6 +128,7 @@ def collect_rows() -> Iterator[dict[str, str]]:
                 "english": _as_cell(english),
                 "sinhala_current": _as_cell(texts["si"][key]),
                 "tamil_current": _as_cell(texts["ta"][key]),
+                "reviewer_notes": _NOTES.get(name, ""),
             }
 
 

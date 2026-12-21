@@ -18,13 +18,14 @@ Real requests on 2026-12-21 (32 searches, 6 routes) showed:
 | `match_type` | `full_match` for wrong results too, so it cannot be used |
 | Best order | `results[0].waypoints[].original_index` lists the points in travel order |
 | Unreachable point | HTTP 400 |
+| Place details | One feature with name, address and position. An unknown ID gives HTTP 400 |
 
 ## Decision
 
 1. Suggestions, place details and routes come from Geoapify. The Google adapters, the matrix endpoint, live traffic and alternative routes are removed.
 2. Routes always use `traffic=approximated`, which means typical speeds. The app labels every time as an estimate without live traffic.
-3. **Our own places come first.** `places` has names in Sinhala and Tamil, and autocomplete returns matches as a separate list, to be shown above the provider's.
-4. Suggestions below a confidence are left out, with a separate value for searches written in Sinhala. Both are off until the maintainer has chosen them.
+3. **Our own places come first.** `places` has names in Sinhala and Tamil and a list of aliases, and autocomplete returns matches as a separate list, to be shown above the provider's.
+4. Suggestions below a confidence are left out, with a separate value for searches written in Sinhala: 1 for Sinhala, 0.5 for all others. The maintainer chose them from the results above.
 5. A credit budget in Redis replaces the daily limits per endpoint: 150 credits per user and day, and 2,700 for everyone. The rest of the 3,000 is a reserve.
 6. **Every provider call fails closed.** If Redis is down, the budget cannot be checked and nothing is spent. Until now only routes did.
 7. Answers are cached: suggestions for 7 days, place details for 30 days, routes for 24 hours. Arrival times are calculated for each request and not cached.

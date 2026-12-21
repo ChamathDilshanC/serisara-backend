@@ -27,10 +27,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
-- Search in our own places by their English, Sinhala and Tamil names. Autocomplete returns them as `own_places`, to be shown above the other suggestions.
+- Search in our own places by their English, Sinhala and Tamil names and by aliases. Autocomplete returns them as `own_places`, to be shown above the other suggestions.
 - `lat` and `lng` in suggestions, so that choosing one needs no second request.
 - A credit budget for the map provider per user (150) and in total (2,700) per day.
-- `SUGGESTION_MIN_CONFIDENCE` and `SUGGESTION_MIN_CONFIDENCE_SINHALA` leave out weak suggestions. Both are off by default.
+- `SUGGESTION_MIN_CONFIDENCE` and `SUGGESTION_MIN_CONFIDENCE_SINHALA` leave out weak suggestions: below 1 for searches in Sinhala, below 0.5 for all others.
 - Guide for reaching the local backend from a phone in the same Wi-Fi.
 - Review file for the Sinhala and Tamil texts with export and import (`scripts/i18n_review.py`).
 - Drafts of the terms of use and the privacy policy in English, Sinhala and Tamil, served at `/legal/terms` and `/legal/privacy`. They wait for the owner's review.

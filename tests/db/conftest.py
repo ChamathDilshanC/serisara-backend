@@ -63,12 +63,15 @@ class Sandbox:
         category="beach",
         name_si=None,
         name_ta=None,
+        aliases=(),
     ) -> uuid.UUID:
         return await self.connection.fetchval(
             """
             insert into public.places
-              (name, category_id, location, status, is_hidden_gem, name_si, name_ta)
-            select $1, id, extensions.st_point($3, $2)::extensions.geography, $4, $5, $7, $8
+              (name, category_id, location, status, is_hidden_gem, name_si, name_ta,
+               aliases)
+            select $1, id, extensions.st_point($3, $2)::extensions.geography, $4, $5, $7, $8,
+              $9
             from public.categories where slug = $6 returning id
             """,
             name,
@@ -79,6 +82,7 @@ class Sandbox:
             category,
             name_si,
             name_ta,
+            list(aliases),
         )
 
     async def add_region(self, name="Ella", status="published") -> uuid.UUID:

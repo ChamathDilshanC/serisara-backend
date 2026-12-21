@@ -16,7 +16,7 @@ Supabase Postgres 17 with PostGIS. **Implemented** in [supabase/migrations](../s
 | --- | --- | --- |
 | `profiles` | `id` (the auth user), `display_name`, `avatar_url`, `locale`, timestamps | Created by a trigger on sign-up; `locale` is `en`, `si` or `ta` |
 | `categories` | `id`, `slug`, `name_en`, `name_si`, `name_ta`, `icon` | Unique slug; all three languages required |
-| `places` | `id`, `name`, `name_si`, `name_ta`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `name` is in English, the other two are optional; `status` is `draft` or `published`; unique Google ID |
+| `places` | `id`, `name`, `name_si`, `name_ta`, `aliases`, `description`, `category_id`, `location`, `district`, `google_place_id`, `is_hidden_gem`, `visit_minutes`, `status`, `created_by`, timestamps | `name` is in English, the other two are optional; `aliases` holds up to 10 other names that search also finds but never shows; `status` is `draft` or `published`; unique Google ID |
 | `place_photos` | `id`, `place_id`, `storage_path`, `credit`, `created_at` | Files live in the `place-photos` bucket |
 | `place_tips` | `id`, `place_id`, `user_id`, `body`, `lang`, `upvotes`, `created_at` | Authors cannot set `upvotes` |
 | `reviews` | `id`, `place_id`, `user_id`, `rating`, `body`, `created_at` | Rating 1 to 5; one per user and place |
@@ -140,7 +140,7 @@ Supabase migrations only go forward. To undo one, put the SQL below in a **new**
 **`20261221120000_place_names`**: the names are lost, so export them first.
 
 ```sql
-alter table public.places drop column name_si, drop column name_ta;
+alter table public.places drop column name_si, drop column name_ta, drop column aliases;
 ```
 
 **`20261217160000_place_details`**: then repeat the function and its grants from the two older migrations.

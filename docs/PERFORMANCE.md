@@ -84,7 +84,7 @@ With 20 searches and three routes with two stops per person and day, 2,700 credi
 
 ### Suggestion quality
 
-Geoapify gives each suggestion a confidence from 0 to 1. `SUGGESTION_MIN_CONFIDENCE` and `SUGGESTION_MIN_CONFIDENCE_SINHALA` leave out what is below. The second one is for searches with Sinhala letters, whatever the language of the app. Both are 0 (off) until the maintainer has chosen them (**Open Question**).
+Geoapify gives each suggestion a confidence from 0 to 1. `SUGGESTION_MIN_CONFIDENCE` and `SUGGESTION_MIN_CONFIDENCE_SINHALA` leave out what is below. The second one is for searches with Sinhala letters, whatever the language of the app. The maintainer chose **1 for Sinhala and 0.5 for all others**. In the measurement below, this hides every wrong Sinhala result and one right English one. The value for Sinhala rests on only two right results, so check it again when more names are known.
 
 Measured on 2026-12-21 with 32 searches; "wrong" means farther than 5 km from the expected place:
 

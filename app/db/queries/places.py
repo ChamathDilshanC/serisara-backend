@@ -50,7 +50,7 @@ async def search_places(
     language: str,
     limit: int,
 ) -> list[asyncpg.Record]:
-    """Return places with a word in any of their names that starts with a text.
+    """Return places with a word in any of their names or aliases that starts with a text.
 
     Names that begin with the text come first, then the nearest ones. Curated places are few,
     so reading all published ones is cheap and needs no index per language.
@@ -78,7 +78,7 @@ async def search_places(
           select min(nullif(position(' ' || $1::text in ' ' || written.name), 0)) as start
           from (
             select lower(translate(normalize(n, NFC), chr(8204) || chr(8205), '')) as name
-            from unnest(array[p.name, p.name_si, p.name_ta]) as n
+            from unnest(array[p.name, p.name_si, p.name_ta] || p.aliases) as n
           ) written
         ) found
         where p.status = 'published' and found.start is not null

@@ -155,12 +155,6 @@ async def test_nothing_found(get, search_api):
 class TestConfidence:
     """Weak suggestions are left out, with a separate threshold for searches in Sinhala."""
 
-    @pytest.fixture
-    def settings(self, settings):
-        return settings.model_copy(
-            update={"suggestion_min_confidence": 0.5, "suggestion_min_confidence_sinhala": 1}
-        )
-
     @pytest.fixture(autouse=True)
     def rated(self, search_api):
         ranks = [{"confidence": value} for value in (1, 0.95, 0.5, 0.49, 0)] + [{}]
@@ -194,12 +188,6 @@ class TestConfidence:
         service._settings = service._settings.model_copy(update={"suggestion_min_confidence": 1})
         assert len((await get("autocomplete", q="ella")).json()["suggestions"]) == 1
         assert search_api.call_count == 1
-
-
-async def test_all_suggestions_are_shown_by_default(get, search_api):
-    weak = ELLA_ROCK | {"rank": {"confidence": 0}}
-    search_api.respond(json={"results": [weak]})
-    assert len((await get("autocomplete", q="ඇල්ල")).json()["suggestions"]) == 1
 
 
 @pytest.mark.parametrize(

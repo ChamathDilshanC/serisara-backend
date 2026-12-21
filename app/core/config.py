@@ -69,9 +69,9 @@ class Settings(BaseSettings):
     cache_ttl_routes_s: int = Field(default=86_400, ge=0)
 
     # Suggestions below this confidence are left out. Zero shows all of them. Sinhala has its own
-    # value, because Geoapify is much surer of its wrong Sinhala results.
-    suggestion_min_confidence: float = Field(default=0, ge=0, le=1)
-    suggestion_min_confidence_sinhala: float = Field(default=0, ge=0, le=1)
+    # value, because Geoapify gives wrong Sinhala results up to 0.95; see docs/PERFORMANCE.md.
+    suggestion_min_confidence: float = Field(default=0.5, ge=0, le=1)
+    suggestion_min_confidence_sinhala: float = Field(default=1, ge=0, le=1)
 
     @field_validator("cors_allow_origins", mode="before")
     @classmethod

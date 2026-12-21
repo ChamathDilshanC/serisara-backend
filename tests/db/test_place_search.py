@@ -57,6 +57,7 @@ async def tooth(sandbox):
         "ශ්\u200dරී දළදා",
         "ශ්රී දළදා",  # typed without the joiner
         "දළදා",
+        "දළදා මාළිගාව",  # without the first word
         "මාළිගා",
         "தலதா",
         "மாளி",
@@ -74,6 +75,13 @@ async def test_no_match(search, tooth, query):
 async def test_names_stored_as_separate_letters_are_found(search, sandbox):
     await sandbox.add_place("Port", name_si="ප\u0ddc\u0dcaට්")
     assert len(await search("ප\u0ddd")) == 1
+
+
+async def test_an_alias_is_searched_but_not_shown(search, sandbox):
+    place = await sandbox.add_place("Ella Rock", name_si="ඇල්ල ගල", aliases=["ඇල්ල රොක්"])
+    for query in ("ඇල්ල රොක්", "රොක්", "ඇල්ල ගල"):
+        found = await search(query, language="si")
+        assert [(item["id"], item["name"]) for item in found] == [(str(place), "ඇල්ල ගල")]
 
 
 async def test_the_name_follows_the_language_and_falls_back_to_english(search, sandbox, tooth):
@@ -118,3 +126,13 @@ async def test_names_are_never_empty(sandbox, tooth):
             f"update public.places set {column} = '' where id = $1",  # noqa: S608  # constant
             tooth,
         )
+
+
+@pytest.mark.parametrize("aliases", ["{null}", "{1,2,3,4,5,6,7,8,9,10,11}"])
+async def test_aliases_are_limited(sandbox, tooth, aliases):
+    await sandbox.rejects(
+        asyncpg.CheckViolationError,
+        "update public.places set aliases = $2::text::text[] where id = $1",
+        tooth,
+        aliases,
+    )
