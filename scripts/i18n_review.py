@@ -4,7 +4,7 @@ Module: i18n_review.py
 Description:
     Moves the Sinhala and Tamil texts of this repository to a reviewer and back, as one
     CSV file with the same columns as the file of the mobile app. Covers the web pages,
-    the legal texts and the category names.
+    the legal texts, the category names and the names of places.
 
     uv run python scripts/i18n_review.py export [file]
     uv run python scripts/i18n_review.py import <reviewed file>
@@ -43,14 +43,22 @@ _CATEGORY_LENGTH = 80
 _PLACE_LENGTH = 120
 # The first group is the last part of the key; then come the names in English, Sinhala, Tamil.
 _CATEGORY = re.compile(r"^  \('([a-z-]+)', '([^']+)', '([^']+)', '([^']+)', '[a-z]+'\)", re.M)
-_PLACE = re.compile(r"^    \('[0-9-]+(\d{3})', '([^']+)', '([^']+)', '([^']+)', '[a-z]+', ", re.M)
+_PLACE = re.compile(
+    r"^    \('[0-9-]+(\d{3})', '((?:[^']|'')+)', '([^']+)', '([^']+)', '[a-z]+', ", re.M
+)
 # Shown to the reviewer in the last column, by source.
 _NOTES = {
     "place": "needs Tamil review",
+    "curated_place": "Sinhala reviewed on 2026-12-21, needs Tamil review",
     "terms": "needs Sinhala review, needs Tamil review",
     "privacy": "needs Sinhala review, needs Tamil review",
 }
-_SEED_NAMES = {"category": _CATEGORY, "place": _PLACE}
+_SEED = "supabase/seed.sql"
+_SQL_NAMES = {
+    "category": (_SEED, _CATEGORY),
+    "place": (_SEED, _PLACE),
+    "curated_place": ("supabase/migrations/20261221150100_curated_places.sql", _PLACE),
+}
 _MARKER = re.compile(r"(#+ |- )?(.*)")
 # What a translation must keep: placeholders, the targets of links, and bold marks.
 _FIXED = re.compile(r"<[A-Z_]+>|\]\([^)]+\)|\*\*")
@@ -89,25 +97,27 @@ def change_document(name: str, language: str, change: Change) -> tuple[Path, str
     return path, "\n".join(lines) + "\n"
 
 
-def change_seed(name: str, language: str, change: Change) -> tuple[Path, str]:
-    """Run ``change`` over the names of the categories or the sample places in the seed file."""
-    path = ROOT / "supabase" / "seed.sql"
+def change_sql(name: str, language: str, change: Change) -> tuple[Path, str]:
+    """Run ``change`` over the names of the categories or places in an SQL file."""
+    file, pattern = _SQL_NAMES[name]
+    path = ROOT / file
     group = {"en": 2, "si": 3, "ta": 4}[language]
 
     def rewrite(found: re.Match[str]) -> str:
         start, end = (position - found.start() for position in found.span(group))
-        text = change(f"{name}.{found[1]}", found[group])
-        return found[0][:start] + text + found[0][end:]
+        text = change(f"{name}.{found[1]}", found[group].replace("''", "'"))
+        return found[0][:start] + text.replace("'", "''") + found[0][end:]
 
-    return path, _SEED_NAMES[name].sub(rewrite, path.read_text(encoding="utf-8"))
+    return path, pattern.sub(rewrite, path.read_text(encoding="utf-8"))
 
 
 # Function, name, screen, context, and the maximum length if there is one.
 _SOURCES: tuple[
     tuple[Callable[[str, str, Change], tuple[Path, str]], str, str, str, int | None], ...
 ] = (
-    (change_seed, "category", "Home, filters, place", "Kind of a place", _CATEGORY_LENGTH),
-    (change_seed, "place", "Search, place", "Name of a sample place, also searched", _PLACE_LENGTH),
+    (change_sql, "category", "Home, filters, place", "Kind of a place", _CATEGORY_LENGTH),
+    (change_sql, "place", "Search, place", "Name of a sample place, also searched", _PLACE_LENGTH),
+    (change_sql, "curated_place", "Explore, search, place", "Name of a place", _PLACE_LENGTH),
     (change_page, "account_deletion", "Web page: delete account", "Text of the page", None),
     (change_page, "legal", "Web pages: terms, privacy", "Note at the top, links below", None),
     (change_document, "terms", "Web page: Terms of Use", "Legal text. Keep the meaning", None),
@@ -184,6 +194,9 @@ def _problems_of(row: dict[str, str], text: str) -> Iterator[str]:
         yield f"{len(text)} characters, but only {row['max_length']} fit"
     if row["key"].startswith(("category.", "place.")) and "'" in text:
         yield "must not contain the sign '"
+    # Hosted databases have run the migration already, so changing it would change nothing there.
+    if row["key"].startswith("curated_place."):
+        yield "comes from an applied migration; correct it with a new one"
     if row["key"].startswith("legal.") and "|" in text:
         yield "must not contain the sign |"
 

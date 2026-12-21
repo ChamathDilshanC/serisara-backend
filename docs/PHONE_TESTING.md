@@ -23,7 +23,7 @@ docker compose up -d --wait
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-`0.0.0.0` means that other devices may connect, not only this laptop. Publish the sample places once, as described in the [README](../README.md#run-it-locally); otherwise the app shows none.
+`0.0.0.0` means that other devices may connect, not only this laptop. The app shows the curated places of the migrations. For the sample places and the offline region, publish them once as described in the [README](../README.md#run-it-locally).
 
 ## 3. Find the address of the laptop
 
@@ -73,7 +73,7 @@ There is **no `/v1`** at the end: the app adds it.
 
 - Sign-in codes are not sent to a real mailbox. Read them on the laptop at <http://127.0.0.1:55324>.
 - Sign-in with Google does not work this way: it needs a client in Google Cloud, and Google does not accept an IP address as the return address.
-- Photos that you add to the local Storage do not appear on the phone, because their links contain `127.0.0.1`. The sample places have no photos.
+- Photos that you add to the local Storage do not appear on the phone, because their links contain `127.0.0.1`. The places have no photos yet.
 - The connection is plain HTTP, and the local database has a well-known password. Do this at home only, never in a café or an office.
 - When you are done: Ctrl+C for Uvicorn, then `npx supabase stop` and `docker compose stop`.
 
