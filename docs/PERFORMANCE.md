@@ -149,6 +149,7 @@ Importing the application with production dependencies took a median of 1.7 and 
 
 ### Query review
 
+- The page at `/` is built once per process and kept by Vercel for a day, until the next deployment. It asks neither the database nor Redis; only its status does, once per visit.
 - No endpoint runs a query per row. The trip page counts stops in a subquery on an index; offline packs read photos and tips in one statement.
 - `EXPLAIN ANALYZE` on 5,000 places and 281 trips shows index use for nearby places (`places_location_idx`), region places (same index) and the trip page (`trips_user_updated_idx`).
 - Reading one trip takes three queries. Merging them would save two short round trips inside the region; it is not worth the complexity yet.

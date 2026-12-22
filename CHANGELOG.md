@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- A page at `/` that explains the service, with its live status. It uses the new logo and heading font.
+- `API_DOCS`: `/docs`, `/redoc` and `/openapi.json` are closed in production and open elsewhere, unless this setting says otherwise.
 - 32 published places of our own across Sri Lanka, with names in English, Sinhala and Tamil, aliases and descriptions. The Tamil names need a review.
 - Licence name, licence link and source page of a photo in the database. The API does not return them yet.
 - `GET /v1/explore`: places to visit around a point, our own first, then those of Geoapify without duplicates. Three new categories: attraction, nature and heritage. See [ADR 0006](docs/ADR/0006-explore-places-around-a-point.md).
