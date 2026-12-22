@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-21
+Last Modified: 2026-12-22
 """
 
 import json
@@ -62,7 +62,7 @@ def _access_log(caplog):
 async def test_unexpected_error_is_reported_without_user_data(reports):
     app = _broken_app(Settings(_env_file=None, sentry_dsn=DSN), reports)
     response = await _get(
-        app, "/broken/user-home?lat=6.9", headers={"Authorization": "Bearer token-value"}
+        app, "/broken/user-home?lat=6.912345678", headers={"Authorization": "Bearer token-value"}
     )
     assert response.status_code == 500
     (envelope,) = reports
@@ -74,7 +74,7 @@ async def test_unexpected_error_is_reported_without_user_data(reports):
     }
     assert event["exception"]["values"][0]["type"] == "RuntimeError"
     sent = json.dumps(event, default=str)
-    for private in ("user-home", "6.9", "token-value"):
+    for private in ("user-home", "6.912345678", "token-value"):
         assert private not in sent
 
 
