@@ -368,7 +368,11 @@ def is_local(database_url: str) -> bool:
 
 async def run(settings: Settings, *, limit: int, dry_run: bool) -> tuple[int, int, list[str]]:
     """Import photos. Return the places with new photos, the photos and the places without."""
-    connection = await asyncpg.connect(settings.database_url.get_secret_value())
+    # The hosted database is reached through the transaction pooler, which does not keep named
+    # prepared statements between transactions; the app's pool turns them off for the same reason.
+    connection = await asyncpg.connect(
+        settings.database_url.get_secret_value(), statement_cache_size=0
+    )
     places_done = photos_added = 0
     missing: list[str] = []
     try:
