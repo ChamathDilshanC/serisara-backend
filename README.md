@@ -63,7 +63,7 @@ app/schemas/       Request and response models
 app/services/      Business rules and provider adapters
 i18n-review/       Texts for the review by native speakers
 legal/             Drafts of the terms of use and the privacy policy
-scripts/           OpenAPI export, translation review, manual Geoapify smoke test
+scripts/           OpenAPI export, translation review, manual Geoapify smoke test, photo import
 supabase/          Migrations, seed and local configuration
 tests/             Unit, API, database, Redis and load tests
 compose.yaml       Local Redis

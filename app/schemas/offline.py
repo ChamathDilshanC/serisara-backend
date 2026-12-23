@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-23
 """
 
 import uuid
@@ -38,7 +38,10 @@ class OfflinePhoto(BaseModel):
     """A photo to download."""
 
     url: str = Field(description="Signed URL. See urls_expire_at.")
-    credit: str | None
+    credit: str | None = Field(description="The author. Show it wherever the photo is shown.")
+    license_name: str | None = Field(description="Null for our own photos.")
+    license_url: str | None = Field(description="Text of the licence. Null for our own photos.")
+    source_url: str | None = Field(description="Page of the photo. Null for our own photos.")
 
 
 class OfflineTip(BaseModel):

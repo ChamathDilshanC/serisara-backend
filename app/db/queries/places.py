@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-21
+Last Modified: 2026-12-23
 """
 
 import uuid
@@ -149,7 +149,8 @@ async def fetch_place(connection: Connection, place_id: uuid.UUID) -> asyncpg.Re
         ) reviewed
         cross join lateral (
           select coalesce(jsonb_agg(to_jsonb(ph)), '[]') as items from (
-            select storage_path, credit from public.place_photos
+            select storage_path, credit, license_name, license_url, source_url
+            from public.place_photos
             where place_id = p.id order by created_at limit 10
           ) ph
         ) photos
@@ -174,6 +175,17 @@ async def fetch_along_route(
         "from public.places_along_route($1, $2)",
         encoded_polyline,
         buffer_m,
+    )
+
+
+async def fetch_photos(connection: Connection, paths: list[str]) -> list[asyncpg.Record]:
+    """Return the credit and licence of photos by their storage paths, which are unique."""
+    return await connection.fetch(
+        """
+        select storage_path, credit, license_name, license_url, source_url
+        from public.place_photos where storage_path = any($1::text[])
+        """,
+        paths,
     )
 
 

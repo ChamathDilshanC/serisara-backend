@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-21
+Last Modified: 2026-12-23
 """
 
 import uuid
@@ -85,10 +85,29 @@ class CuratedPlace(BaseModel):
     is_hidden_gem: bool
 
 
+# The columns of place_photos that travel with each photo URL.
+PHOTO_CREDIT_FIELDS = ("credit", "license_name", "license_url", "source_url")
+
+
+class PlacePhoto(BaseModel):
+    """A photo of a curated place, with what its licence asks to be shown."""
+
+    url: str
+    credit: str | None = Field(description="The author. Show it wherever the photo is shown.")
+    license_name: str | None = Field(
+        description='For example "CC BY-SA 4.0". Null for our own photos.', examples=["CC BY 4.0"]
+    )
+    license_url: str | None = Field(description="Text of the licence. Null for our own photos.")
+    source_url: str | None = Field(
+        description="Page of the photo, for example on Wikimedia Commons. Null for our own photos."
+    )
+
+
 class DiscoveredPlace(CuratedPlace):
     """A curated place in a list."""
 
-    photo_url: str | None
+    photo_url: str | None = Field(description="The first photo. Same as photo.url.")
+    photo: PlacePhoto | None = Field(description="The first photo with its credit and licence.")
     distance_m: int = Field(description="Straight-line distance.")
 
 
@@ -104,13 +123,6 @@ class NearbyResponse(BaseModel):
     """At most 50 places in the requested order."""
 
     places: list[NearbyPlace]
-
-
-class PlacePhoto(BaseModel):
-    """A photo of a curated place."""
-
-    url: str
-    credit: str | None
 
 
 class PlaceTip(BaseModel):

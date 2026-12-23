@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-23
 """
 
 import json
@@ -96,7 +96,14 @@ async def test_bundle(api, sandbox, region, owner, storage):
         "tips",
     }
     assert body["places"][0]["photos"] == [
-        {"url": f"{base}/{name}?token=t", "credit": "Photographer"} for name in ("a.jpg", "c.jpg")
+        {
+            "url": f"{base}/{name}?token=t",
+            "credit": "Photographer",
+            "license_name": None,
+            "license_url": None,
+            "source_url": None,
+        }
+        for name in ("a.jpg", "c.jpg")
     ]
     tips = body["places"][0]["tips"]
     assert [tip["upvotes"] for tip in tips] == [5, 4, 3, 2, 1]

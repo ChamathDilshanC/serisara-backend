@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-23
 """
 
 import uuid
@@ -64,7 +64,8 @@ async def fetch_region_places(
         ) reviewed
         cross join lateral (
           select coalesce(jsonb_agg(to_jsonb(ph)), '[]') as items from (
-            select storage_path, credit from public.place_photos
+            select storage_path, credit, license_name, license_url, source_url
+            from public.place_photos
             where place_id = p.id order by created_at limit 3
           ) ph
         ) photos

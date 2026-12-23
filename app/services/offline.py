@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-23
 """
 
 import json
@@ -18,6 +18,7 @@ from app.core.logging import get_logger
 from app.db.pool import Database
 from app.db.queries import offline as queries
 from app.schemas.offline import OfflineBundle, OfflineRegion, OfflineRegions
+from app.schemas.places import PHOTO_CREDIT_FIELDS
 from app.services.storage import StorageService
 
 logger = get_logger(__name__)
@@ -72,7 +73,8 @@ class OfflineService:
         urls = await self._storage.sign(_BUCKET, paths, int(_URL_LIFETIME.total_seconds()))
         for place in places:
             place["photos"] = [
-                {"url": urls[photo["storage_path"]], "credit": photo["credit"]}
+                {"url": urls[photo["storage_path"]]}
+                | {field: photo[field] for field in PHOTO_CREDIT_FIELDS}
                 for photo in place["photos"]
                 if photo["storage_path"] in urls
             ]

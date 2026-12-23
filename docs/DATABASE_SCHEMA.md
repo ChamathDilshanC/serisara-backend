@@ -107,7 +107,17 @@ Three more categories (attraction, nature, heritage) come from the migration `20
 
 The migration `20261221150100_curated_places` adds 32 published places with names in three languages, aliases and a description in English. The descriptions are our own words, and nothing was copied in bulk from OpenStreetMap or Google. Each position was checked by hand against Wikidata or a single lookup in OpenStreetMap. The maintainer reviewed the Sinhala names on 2026-12-21; the Tamil names need a review (**Open Question**). Correct a place with a new migration that updates it by `id`.
 
-The places have no photos yet. The API does not return the licence fields of a photo so far, only `url` and `credit`. **Extend the API and the app before publishing a photo whose licence asks for a link to it, such as CC BY or CC BY-SA.**
+## Photos of the curated places
+
+[scripts/import_commons_photos.py](../scripts/import_commons_photos.py) adds up to three freely licensed photos from Wikimedia Commons to each published place that has none: the lead photo of its English Wikipedia article if the article lies within 8 km of the place, then files taken within 400 m whose names contain the name of the place. It accepts only JPEGs at least 1,000 pixels wide under CC0, CC BY, CC BY-SA or in the public domain, with an author, a licence link and a source page, and no maps, logos or photos of hotels. Each file is downloaded once at 1,280 pixels, stored in `place-photos` under `commons/<place id>/` with a cache lifetime of a year, and recorded with its credit, licence and source. The API returns all of them, and the app shows them with the photo.
+
+```bash
+uv run python -m scripts.import_commons_photos --dry-run   # what it would add, with authors and licences
+uv run python -m scripts.import_commons_photos             # local database
+uv run python -m scripts.import_commons_photos --yes       # any other database, here the one in DATABASE_URL
+```
+
+Places that already have a photo are skipped, so a second run asks Wikimedia only about the rest. To replace a photo, delete its row and its file, then run the import again or add your own. On 2026-12-23 a dry run found 84 photos for 28 of the 32 places; Ella Rock, Lipton's Seat, Nilaveli Beach and Yala (Palatupana entrance) have none yet.
 
 ## Working with migrations
 
