@@ -253,14 +253,16 @@ Needs `lat` and `lng`. Optional:
 | `hidden_gems_only` | Default false |
 
 ```json
-{"places": [{"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 80.5, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}]}
+{"places": [{"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 80.5, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": "https://<project>.supabase.co/storage/v1/object/public/place-photos/commons/<uuid>/1a2b.jpg", "photo": {"url": "https://<project>.supabase.co/storage/v1/object/public/place-photos/commons/<uuid>/1a2b.jpg", "credit": "Dilu753", "license_name": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0", "source_url": "https://commons.wikimedia.org/wiki/File:Diyaluma_Sri_Lanka.jpg"}, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}]}
 ```
+
+`photo` is the first photo of the place, or null. `photo_url` is the same as `photo.url` and stays for older apps. **Show the credit of a photo wherever the photo is shown**: `credit`, `license_name` linked to `license_url`, and a link to `source_url`. The licence fields are null for our own photos. Photo files never change, so clients may cache them for a long time.
 
 `distance_m` is a straight line. `rating` is the average of our own reviews, and null without reviews. `visit_minutes` is the suggested time for a visit and can be null.
 
 ### `GET /v1/discover/places/{id}`
 
-Here `{id}` is the UUID of a curated place. The answer has the fields of a nearby place without `distance_m` and `photo_url`, plus up to 10 `photos` (`url`, `credit`) and 20 `tips` (`body`, `lang`, `upvotes`). A draft gets 404 `place_not_found`.
+Here `{id}` is the UUID of a curated place. The answer has the fields of a nearby place without `distance_m`, `photo_url` and `photo`, plus up to 10 `photos` (`url`, `credit`, `license_name`, `license_url`, `source_url`, as `photo` above) and 20 `tips` (`body`, `lang`, `upvotes`). A draft gets 404 `place_not_found`.
 
 ### `GET /v1/discover/along-route`
 
@@ -284,7 +286,7 @@ Places to visit around a point. Works without sign-in, but then with our own pla
 ```json
 {
   "own_places": [
-    {"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}
+    {"id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0, "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "photo_url": null, "photo": null, "distance_m": 820, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2}
   ],
   "places": [
     {"provider_place_id": "51b81e85eb...", "name": "Ella Rock", "category": "hike", "lat": 6.857, "lng": 81.047, "distance_m": 1446, "is_known": true}
@@ -449,7 +451,7 @@ A pack holds Serisara's own places, tips and photos of a region. It never contai
     {
       "id": "<uuid>", "name": "Example Falls", "description": null, "category": "waterfall", "lat": 6.9, "lng": 81.0,
       "district": "Badulla", "google_place_id": null, "is_hidden_gem": true, "visit_minutes": 90, "rating": 4.5, "reviews_count": 2,
-      "photos": [{"url": "https://<project>.supabase.co/storage/v1/object/sign/...", "credit": "Name"}],
+      "photos": [{"url": "https://<project>.supabase.co/storage/v1/object/sign/...", "credit": "Name", "license_name": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0", "source_url": "https://commons.wikimedia.org/wiki/File:Example.jpg"}],
       "tips": [{"body": "Go early.", "lang": "en", "upvotes": 4}]
     }
   ],

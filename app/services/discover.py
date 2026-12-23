@@ -6,11 +6,12 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-21
+Last Modified: 2026-12-23
 """
 
 import json
 import uuid
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
@@ -20,9 +21,10 @@ import polyline
 from app.core.cache import Cache, cache_key, round_coordinate
 from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, UnauthorizedError, UnprocessableError
-from app.db.pool import Database
+from app.db.pool import Connection, Database
 from app.db.queries import places as queries
 from app.schemas.places import (
+    PHOTO_CREDIT_FIELDS,
     AlongRouteResponse,
     CuratedPlaceDetails,
     NearbyPlace,
@@ -81,7 +83,8 @@ class DiscoverService:
             rows = await queries.fetch_nearby(
                 connection, lat, lng, radius_m, category, sort, hidden_gems_only
             )
-        result = NearbyResponse(places=[NearbyPlace(**self._fields(row)) for row in rows])
+            fields = await self._with_photos(connection, rows)
+        result = NearbyResponse(places=[NearbyPlace(**item) for item in fields])
         await self._cache.set(key, result, self._ttl_s)
         return result
 
@@ -93,9 +96,9 @@ class DiscoverService:
             rows = await queries.fetch_own_places(
                 connection, lat, lng, radius_m, category, language
             )
+            all_fields = await self._with_photos(connection, rows)
         places = []
-        for row in rows:
-            fields = self._fields(row)
+        for fields in all_fields:
             names = fields.pop("all_names")
             place = NearbyPlace.model_validate(fields)
             places.append(OwnPlace(place, entry(place.lat, place.lng, names)))
@@ -111,10 +114,7 @@ class DiscoverService:
             row = await queries.fetch_place(connection, place_id)
         if row is None:
             raise NotFoundError("This place does not exist.", code="place_not_found")
-        photos = [
-            {"url": self._photo_url(photo["storage_path"]), "credit": photo["credit"]}
-            for photo in json.loads(row["photos"])
-        ]
+        photos = [self._photo(photo) for photo in json.loads(row["photos"])]
         return CuratedPlaceDetails.model_validate(
             {**row, "photos": photos, "tips": json.loads(row["tips"])}
         )
@@ -128,7 +128,8 @@ class DiscoverService:
         _check_polyline(encoded_polyline)
         async with self._db.transaction(readonly=True) as connection:
             rows = await queries.fetch_along_route(connection, encoded_polyline, buffer_m)
-        return AlongRouteResponse(places=[RoutePlace(**self._fields(row)) for row in rows])
+            fields = await self._with_photos(connection, rows)
+        return AlongRouteResponse(places=[RoutePlace(**item) for item in fields])
 
     async def add_review(
         self, place_id: uuid.UUID, user_id: uuid.UUID, review: ReviewInput
@@ -155,14 +156,30 @@ class DiscoverService:
             raise NotFoundError("This place does not exist.", code="place_not_found")
         return Review(**row)
 
-    def _fields(self, row: asyncpg.Record) -> dict[str, Any]:
-        fields = dict(row)
-        path = fields.pop("photo_path")
-        fields["photo_url"] = self._photo_url(path) if path else None
-        return fields
+    async def _with_photos(
+        self, connection: Connection, rows: list[asyncpg.Record]
+    ) -> list[dict[str, Any]]:
+        """Turn rows into fields, with the first photo of each place and what its licence asks.
 
-    def _photo_url(self, path: str) -> str:
-        return self._photo_base + quote(path)
+        One more query for the whole list instead of one per place.
+        """
+        paths = [row["photo_path"] for row in rows if row["photo_path"]]
+        found = await queries.fetch_photos(connection, paths) if paths else []
+        credits = {photo["storage_path"]: dict(photo) for photo in found}
+        all_fields = []
+        for row in rows:
+            fields = dict(row)
+            path = fields.pop("photo_path")
+            photo = self._photo(credits[path]) if path in credits else None
+            fields["photo"] = photo
+            fields["photo_url"] = photo["url"] if photo else None
+            all_fields.append(fields)
+        return all_fields
+
+    def _photo(self, photo: Mapping[str, Any]) -> dict[str, Any]:
+        return {"url": self._photo_base + quote(photo["storage_path"])} | {
+            field: photo[field] for field in PHOTO_CREDIT_FIELDS
+        }
 
 
 def _check_polyline(encoded: str) -> None:

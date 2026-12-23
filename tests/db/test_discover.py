@@ -6,7 +6,7 @@ Description:
 
 Author: ChamathDilshanC
 Created: 2026-12-17
-Last Modified: 2026-12-17
+Last Modified: 2026-12-23
 """
 
 import uuid
@@ -19,6 +19,9 @@ from tests.tokens import SignedIn
 
 NEAR = {"lat": 6.9, "lng": 80.5}
 LINE = polyline.encode([(6.9, 80.4), (6.9, 80.5), (6.9, 80.6)])
+PHOTO_URL = "https://project.supabase.test/storage/v1/object/public/place-photos/falls/a%20b.jpg"
+LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/"
+SOURCE_URL = "https://commons.wikimedia.org/wiki/File:Falls.jpg"
 
 
 async def test_nearby_works_without_sign_in(api, sandbox):
@@ -26,8 +29,12 @@ async def test_nearby_works_without_sign_in(api, sandbox):
     await sandbox.add_place("Draft", status="draft")
     await sandbox.add_place("Far", lat=6.1)
     await sandbox.connection.execute(
-        "insert into public.place_photos (place_id, storage_path) values ($1, 'falls/a b.jpg')",
+        "insert into public.place_photos "
+        "(place_id, storage_path, credit, license_name, license_url, source_url) "
+        "values ($1, 'falls/a b.jpg', 'Nimal', 'CC BY 4.0', $2, $3)",
         place,
+        LICENCE_URL,
+        SOURCE_URL,
     )
     response = await api.get("/v1/discover/nearby", params=NEAR)
     assert response.status_code == 200
@@ -42,8 +49,14 @@ async def test_nearby_works_without_sign_in(api, sandbox):
             "district": None,
             "google_place_id": None,
             "is_hidden_gem": True,
-            "photo_url": "https://project.supabase.test/storage/v1/object/public/place-photos/"
-            "falls/a%20b.jpg",
+            "photo_url": PHOTO_URL,
+            "photo": {
+                "url": PHOTO_URL,
+                "credit": "Nimal",
+                "license_name": "CC BY 4.0",
+                "license_url": LICENCE_URL,
+                "source_url": SOURCE_URL,
+            },
             "distance_m": 0,
             "visit_minutes": None,
             "rating": None,
@@ -132,9 +145,11 @@ async def test_curated_place(api, sandbox, owner):
     assert (body["visit_minutes"], body["rating"], body["reviews_count"]) == (90, 4.5, 2)
     assert body["photos"] == [
         {
-            "url": "https://project.supabase.test/storage/v1/object/public/place-photos/"
-            "falls/a%20b.jpg",
+            "url": PHOTO_URL,
             "credit": "Nimal",
+            "license_name": None,
+            "license_url": None,
+            "source_url": None,
         }
     ]
     assert [tip["upvotes"] for tip in body["tips"]] == [1, 0]

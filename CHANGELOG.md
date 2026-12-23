@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 ### Added
 
+- Photos of the curated places from Wikimedia Commons, imported once by `scripts/import_commons_photos.py` with their author, licence and source. See [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md#photos-of-the-curated-places).
+- `photo` on places in lists, with `credit`, `license_name`, `license_url` and `source_url`. Photos of place details and offline packs carry the same licence fields.
 - A page at `/` that explains the service, with its live status. It uses the new logo and heading font.
 - `API_DOCS`: `/docs`, `/redoc` and `/openapi.json` are closed in production and open elsewhere, unless this setting says otherwise.
 - 32 published places of our own across Sri Lanka, with names in English, Sinhala and Tamil, aliases and descriptions. The Tamil names need a review.
