@@ -266,3 +266,23 @@ def test_remote_database_needs_yes(monkeypatch, capsys):
     out = capsys.readouterr()
     assert "Target: remote database" in out.out
     assert "db.remote" not in out.out + out.err
+
+
+async def test_the_connection_works_through_the_transaction_pooler(monkeypatch):
+    """Regression: the hosted pooler refused the second prepared statement of the import."""
+    seen = {}
+
+    class StopError(Exception):
+        pass
+
+    async def connect(dsn, **options):
+        seen.update(options)
+        raise StopError
+
+    class FakeSettings:
+        database_url = type("S", (), {"get_secret_value": lambda self: "postgresql://x@h/p"})()
+
+    monkeypatch.setattr(script.asyncpg, "connect", connect)
+    with pytest.raises(StopError):
+        await script.run(FakeSettings(), limit=1, dry_run=True)
+    assert seen == {"statement_cache_size": 0}

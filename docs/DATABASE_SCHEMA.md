@@ -117,7 +117,7 @@ uv run python -m scripts.import_commons_photos             # local database
 uv run python -m scripts.import_commons_photos --yes       # any other database, here the one in DATABASE_URL
 ```
 
-Places that already have a photo are skipped, so a second run asks Wikimedia only about the rest. To replace a photo, delete its row and its file, then run the import again or add your own. On 2026-12-23 a dry run found 84 photos for 28 of the 32 places; Ella Rock, Lipton's Seat, Nilaveli Beach and Yala (Palatupana entrance) have none yet.
+Places that already have a photo are skipped, so a second run asks Wikimedia only about the rest. Like the app, the script uses no named prepared statements, which the transaction pooler of the hosted database does not keep. To replace a photo, delete its row and its file, then run the import again or add your own. On 2026-12-23 a dry run found 84 photos for 28 of the 32 places; Ella Rock, Lipton's Seat, Nilaveli Beach and Yala (Palatupana entrance) have none yet.
 
 ## Working with migrations
 
