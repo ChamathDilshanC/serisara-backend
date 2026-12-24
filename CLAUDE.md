@@ -1,4 +1,4 @@
-# Claude Code instructions: Serisara backend
+# Claude Code instructions: Serisara - සැරිසරා backend
 
 @AGENTS.md
 
