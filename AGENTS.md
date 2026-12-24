@@ -1,4 +1,4 @@
-# AGENTS.md: Serisara backend
+# AGENTS.md: Serisara - සැරිසරා backend
 
 Rules for working in `serisara-backend`. The canonical policy is the main repository's [AGENTS.md](https://github.com/ChamathDilshanC/serisara/blob/main/AGENTS.md) (locally `../../AGENTS.md` when this repository is checked out as a submodule). Read it first: classification, branching, source headers, documentation synchronization, commits, pull requests, branch preservation, authorship, prohibited operations, Definition of Done and reporting all apply here unchanged. If you cannot open it, follow the essentials below and say so in your report.
 

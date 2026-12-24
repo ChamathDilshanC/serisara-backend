@@ -1,4 +1,4 @@
-# Serisara backend
+# Serisara - සැරිසරා backend
 
 FastAPI service and Supabase database for Serisara, a Sri Lankan multi-stop trip planner. It verifies users, computes routes and searches places within the credits of a free map plan, shows the weather, and stores trips and curated places.
 

@@ -1,4 +1,4 @@
-# Contributing to the Serisara backend
+# Contributing to the Serisara - සැරිසරා backend
 
 ChamathDilshanC is the sole listed maintainer. The [main contributing guide](https://github.com/ChamathDilshanC/serisara/blob/main/CONTRIBUTING.md) covers the workflow: branches, commits, pull requests, merging and permanent branch preservation. The binding rules are in [AGENTS.md](AGENTS.md) ([CLAUDE.md](CLAUDE.md) for Claude Code). This page adds what is specific to the service.
 
